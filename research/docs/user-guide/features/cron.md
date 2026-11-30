@@ -604,7 +604,9 @@ BlueBubbles (iMessage)
 
 `"qqbot"`
 
-QQ Bot (Tencent QQ)
+QQ Bot (Tencent QQ) (plugin)
+
+Uses `QQBOT_HOME_CHANNEL`; requires the [`qqbot` plugin](/docs/user-guide/messaging/qqbot)
 
 `"bot-chat"`
 
@@ -661,6 +663,8 @@ Execution and delivery are tracked separately. When the agent run succeeds but t
 `all` lets you ship one cron job to every messaging channel you have configured, without having to enumerate them by name. It is **resolved at fire time**, so a job created before you wired up Telegram will pick up Telegram on the next tick after you set `TELEGRAM_HOME_CHANNEL`.
 
 Semantics: `all` expands to every platform with a configured home channel. Zero is fine; the job simply produces no delivery targets and is recorded as a delivery failure upstream.
+
+A home channel saved in `config.yaml` for a platform whose plugin is not loaded in that profile (not installed, disabled, or a platform that moved out of core) cannot be reached by `all` or by the origin-less `origin` fallback. The run reports it in `last_delivery_error` and logs one warning naming the platform and the command that fixes it, instead of skipping it silently.
 
 `all` composes with explicit targets. `origin,all` delivers to the origin chat _plus_ every other connected home channel, de-duplicating by `(platform, chat_id, thread_id)`.
 

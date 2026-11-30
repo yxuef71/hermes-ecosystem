@@ -670,11 +670,11 @@ Override the agent id Mem0 memories are tagged with
 
 `RETAINDB_API_KEY`
 
-RetainDB API key for persistent memory ([retaindb.com](https://retaindb.com))
+RetainDB API key, read by the [`retaindb` Hermes Labs plugin](https://github.com/NousResearch/hermes-labs-plugins/tree/main/retaindb) ([retaindb.com](https://retaindb.com))
 
 `RETAINDB_BASE_URL`
 
-Base URL for self-hosted RetainDB instances (default: `https://api.retaindb.com`)
+Base URL for self-hosted RetainDB instances (default: `https://api.retaindb.com`), read by the `retaindb` plugin
 
 `OPENVIKING_API_KEY`
 
@@ -686,7 +686,7 @@ OpenViking server URL (default: `http://127.0.0.1:1933`)
 
 `BRV_API_KEY`
 
-ByteRover API key (optional, for cloud sync — local-first by default) ([app.byterover.dev](https://app.byterover.dev))
+ByteRover cloud-sync key (optional, local-first by default), read by the [`byterover` Hermes Labs plugin](https://github.com/NousResearch/hermes-labs-plugins/tree/main/byterover)
 
 `SUPERMEMORY_API_KEY`
 
@@ -1550,27 +1550,27 @@ Allow all inbound email senders
 
 `DINGTALK_CLIENT_ID`
 
-DingTalk bot AppKey from developer portal ([open.dingtalk.com](https://open.dingtalk.com))
+DingTalk plugin: bot AppKey from developer portal ([open.dingtalk.com](https://open.dingtalk.com)); requires the `dingtalk` Hermes Labs plugin, see [DingTalk](/docs/user-guide/messaging/dingtalk)
 
 `DINGTALK_CLIENT_SECRET`
 
-DingTalk bot AppSecret from developer portal
+DingTalk plugin: bot AppSecret from developer portal
 
 `DINGTALK_ALLOWED_USERS`
 
-Comma-separated DingTalk user IDs allowed to message the bot
+DingTalk plugin: comma-separated DingTalk user IDs allowed to message the bot
 
 `DINGTALK_WEBHOOK_URL`
 
-Static robot webhook URL for cross-platform / cron delivery.
+DingTalk plugin: static robot webhook URL for cross-platform / cron delivery.
 
 `DINGTALK_HOME_CHANNEL`
 
-Default conversation ID for cron / notification delivery.
+DingTalk plugin: default conversation ID for cron / notification delivery.
 
 `DINGTALK_HOME_CHANNEL_NAME`
 
-Display name for the DingTalk home channel.
+DingTalk plugin: display name for the DingTalk home channel.
 
 `FEISHU_APP_ID`
 
@@ -1602,7 +1602,7 @@ Comma-separated Feishu user IDs allowed to message the bot
 
 `FEISHU_ALLOW_BOTS`
 
-`none` (default) / `mentions` / `all` — accept inbound messages from other bots. See [bot-to-bot messaging](/docs/user-guide/messaging/feishu#bot-to-bot-messaging)
+`none` (default) / `mentions` / `all` — accept inbound messages from other bots. See [bot-to-bot messaging](https://github.com/NousResearch/hermes-official-plugins/tree/main/feishu#bot-to-bot-messaging) in the `feishu` plugin guide
 
 `FEISHU_REQUIRE_MENTION`
 
@@ -1750,7 +1750,7 @@ Allow all users (`true`/`false`)
 
 `QQ_APP_ID`
 
-QQ Bot App ID from [q.qq.com](https://q.qq.com)
+QQ Bot plugin: App ID from [q.qq.com](https://q.qq.com) (from the official `qqbot` plugin, installed by default; see [QQ Bot](/docs/user-guide/messaging/qqbot))
 
 `QQ_CLIENT_SECRET`
 
@@ -2112,7 +2112,7 @@ Overrides the Chrome DevTools Protocol port the renderer exposes on `127.0.0.1` 
 
 ### Microsoft Graph (Teams Meetings)
 
-App-only credentials for the Microsoft Graph REST client used by the upcoming Teams meeting summary pipeline. See [Register a Microsoft Graph application](/docs/guides/microsoft-graph-app-registration) for the Azure portal walkthrough and the exact API permissions required.
+App-only credentials for the Microsoft Graph REST client, read by the official [`teams-pipeline`](https://github.com/NousResearch/hermes-official-plugins/tree/main/teams-pipeline) catalog plugin (formerly bundled as `teams_pipeline`). The plugin must be installed (`hermes plugins install teams-pipeline --enable`) before any of these take effect. See [Register a Microsoft Graph application](/docs/guides/microsoft-graph-app-registration) for the Azure portal walkthrough and the exact API permissions required.
 
 Variable
 
@@ -2168,7 +2168,7 @@ Comma-separated CIDR ranges allowed to POST to the listener (e.g. `52.96.0.0/14,
 
 ### Teams Meeting Summary Delivery
 
-Only used when the [`teams_pipeline` plugin](/docs/user-guide/messaging/msgraph-webhook) is enabled. Settings are also configurable under `platforms.teams.extra` in `config.yaml` — env vars take priority when both are set. See [Microsoft Teams → Meeting Summary Delivery](/docs/user-guide/messaging/teams#meeting-summary-delivery-teams-meeting-pipeline).
+Read by the official [`teams-pipeline`](https://github.com/NousResearch/hermes-official-plugins/tree/main/teams-pipeline) catalog plugin (install with `hermes plugins install teams-pipeline --enable`); inert without it. Settings are also configurable under `platforms.teams.extra` in `config.yaml` — env vars take priority when both are set. See [Microsoft Teams → Meeting Summary Delivery](/docs/user-guide/messaging/teams#meeting-summary-delivery-teams-meeting-pipeline).
 
 Variable
 
@@ -2916,6 +2916,10 @@ Optional directory prefix that **hard-blocks** `write_file`/`patch` writes outsi
 
 Internal PM policy used by tests and install probes. Truthy values refuse on-demand installation. It overrides the user-facing `security.allow_lazy_installs` setting. Do not put it in `.env`.
 
+`HERMES_INSTALL_STATE_DIR`
+
+Set by a launcher that starts Hermes on an interpreter it prepared, for that process and its children: the absolute path of a folder that stands in for `installs/<key>` in the Hermes data folder. Later locks and markers go there. Hermes reads nothing from it at start: the process is not restarted, repairs nothing and selects no recorded dependency environment (a sealed install still uses the environment it ships). `hermes pm install --extra`, `hermes pm repair` and every other command that would build a dependency environment are refused in such a process. The launcher keeps the interpreter's environment in place while the process runs: a Hermes process that runs on one of the install's environments holds its lease, and a launcher that is not one uses an interpreter it controls. Launch-only: a value in `.env` or from a secret source is ignored. A sandbox launcher uses it where the install's own state can be seen but neither read nor locked.
+
 `HERMES_DISABLE_FILE_STATE_GUARD`
 
 Set to `1` to turn off the "file changed since you read it" guard on `patch`/`write_file`.
@@ -2954,7 +2958,7 @@ Override the ASCII banner logo at CLI startup.
 
 `DELEGATION_MAX_CONCURRENT_CHILDREN`
 
-Max parallel subagents per `delegate_task` batch (default: `3`, floor of 1, no ceiling). Also configurable via `delegation.max_concurrent_children` in `config.yaml` — the config value takes priority.
+Max parallel subagents per `delegate_task` batch (default: `10`, floor of 1, no ceiling). Read only when no `delegation.max_concurrent_children` value is loaded: under `--ignore-user-config` or `--safe-mode`, or with the key set to `null` in `config.yaml`. Any config value, including the shipped default, takes priority.
 
 ### HERMES\_WRITE\_SAFE\_ROOT
 

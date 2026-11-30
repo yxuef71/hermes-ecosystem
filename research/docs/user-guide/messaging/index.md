@@ -226,7 +226,7 @@ Matrix
 
 ✅
 
-DingTalk
+DingTalk (Labs plugin)
 
 —
 
@@ -242,7 +242,7 @@ DingTalk
 
 ✅
 
-Feishu/Lark
+Feishu/Lark (plugin)
 
 ✅
 
@@ -258,7 +258,7 @@ Feishu/Lark
 
 ✅
 
-WeCom
+WeCom (Labs plugin)
 
 ✅
 
@@ -274,7 +274,7 @@ WeCom
 
 —
 
-WeCom Callback
+WeCom Callback (Labs plugin)
 
 —
 
@@ -290,7 +290,7 @@ WeCom Callback
 
 —
 
-Weixin
+Weixin (plugin)
 
 ✅
 
@@ -338,7 +338,7 @@ Photon (iMessage)
 
 —
 
-QQ
+QQ (plugin)
 
 ✅
 
@@ -550,7 +550,7 @@ On Linux and macOS, `kill -USR2 <gateway pid>` appends a dump of every thread's 
 
 ### Built-in event-loop liveness watchdog
 
-On every platform the gateway runs an out-of-loop watchdog thread that probes the asyncio loop (`gateway.loop_watchdog_probe_interval_s`, default 30 s). When the loop stops dispatching for `gateway.loop_watchdog_max_strikes` consecutive probes (default 3), housekeeping, the cron scheduler and the embedded kanban dispatcher have all frozen with it, so the watchdog dumps every thread's stack to the log, stamps `gateway_state.json` with `gateway_state: degraded` and `exit_reason: loop_liveness_watchdog`, and exits with code `75` so the service supervisor restarts the process. `hermes gateway status` renders that record as `⚠ Gateway exited degraded: event loop stopped dispatching …` until a new gateway process overwrites it, and the dashboard's gateway badge shows **Degraded** with the same reason. Set `gateway.loop_watchdog: false` in `config.yaml` to disable the watchdog.
+On every platform the gateway runs an out-of-loop watchdog thread that probes the asyncio loop (`gateway.loop_watchdog_probe_interval_s`, default 30 s). When the loop stops dispatching for `gateway.loop_watchdog_max_strikes` consecutive probes (default 3), housekeeping, the cron scheduler and the embedded kanban dispatcher have all frozen with it, so the watchdog dumps every thread's stack to the log, stamps `gateway_state.json` with `gateway_state: degraded` and `exit_reason: loop_liveness_watchdog`, and exits with code `75` so the service supervisor restarts the process. The dump and the stamp are best effort: if writing them stalls in Python (a full stderr pipe, a wedged log handler, a held status lock), the watchdog still exits within about 5 seconds, and the stamp may be missing or partial. The dump file itself is written by `faulthandler`, which holds the interpreter lock while it writes, so a disk that stops answering mid-dump can still hold the process until the write returns. `hermes gateway status` renders that record as `⚠ Gateway exited degraded: event loop stopped dispatching …` until a new gateway process overwrites it, and the dashboard's gateway badge shows **Degraded** with the same reason. Set `gateway.loop_watchdog: false` in `config.yaml` to disable the watchdog.
 
 Housekeeping also re-stamps `gateway_state.json`'s `updated_at` every tick (60 s), so it doubles as a heartbeat: when the process is still alive but that stamp is more than 120 s old, `hermes gateway status` prints `⚠ Gateway heartbeat stale: housekeeping has not refreshed gateway_state.json for N s …` and the dashboard badge reads **Heartbeat stale** — the "looks running but nothing is scheduled" case. Restart the gateway.
 
@@ -573,7 +573,7 @@ hermes gateway install --force
 
 A positive value makes the generated unit use `Type=notify`, `NotifyAccess=main`, and the matching `WatchdogSec`. Hermes sends heartbeats only while its event loop is making timely progress; systemd restarts the process when they stop. The default `0` keeps the existing `Type=simple` behavior. This setting is Linux/systemd-only and does not treat an ordinary platform network disconnect as an event-loop failure.
 
-Under `Type=notify` the gateway reports ready only after every served profile's adapters connect, one profile at a time. Before each secondary profile's connect it sends systemd `EXTEND_TIMEOUT_USEC` for that connect's budget plus a margin. A large multi-profile boot can therefore run past systemd's default 90 s start timeout, while a boot that stops making progress is still killed.
+Under `Type=notify` the gateway reports ready only after every served profile's adapters have made their first connect attempt. Secondary profiles are prepared one at a time, then connect together in waves that never put two profiles on one bot token or listener. Before each preparation step and before each connect wave the gateway sends systemd `EXTEND_TIMEOUT_USEC` for the largest connect budget involved plus a margin. A large multi-profile boot can therefore run past systemd's default 90 s start timeout, while a boot that stops making progress is still killed.
 
 ## Chat Commands (Inside Messaging)
 
@@ -637,9 +637,9 @@ Set or show the session title
 
 Resume a previously named session
 
-`/sessions [all] [search <query>]`
+`/resume [all] [full] [search <query>]`
 
-List previous sessions; `search <query>` filters by title or id
+List previous sessions; `/resume <number, name or id>` resumes one; `search <query>` filters by title or id
 
 `/usage`
 
@@ -669,7 +669,7 @@ Run a prompt in a separate background session
 
 Ask a side question about the current conversation without interrupting it
 
-`/reload-mcp`
+`/reload mcp`
 
 Reload MCP servers from config
 
@@ -691,9 +691,9 @@ Invoke any installed skill
 
 Sessions persist across messages until they reset. The agent remembers your conversation context.
 
-### Finding Past Sessions (`/sessions`)
+### Finding Past Sessions (`/resume`)
 
-`/sessions` lists your previous sessions for the current chat — including the one you're in now, marked `(current)` — and `/sessions <name>` resumes one (shorthand for `/resume`). When the list grows long, `/sessions search <query>` (alias `find`) filters by title or session-id match, ordered by most recently active. Cross-origin listing with `/sessions all` is admin-only — regular users get a notice explaining the list stayed chat-scoped, and only ever see sessions from their own chat origin.
+`/resume` lists your previous named sessions for the current chat, most recently active first — including the one you're in now, marked `(current)` — and `/resume <number>`, `/resume <name>` or `/resume <id>` resumes one. `/resume full` adds unnamed sessions; when the list grows long, `/resume search <query>` (alias `find`) filters by title or session-id match, ordered by most recently active. Cross-origin listing with `/resume all` is admin-only — regular users get a notice explaining the list stayed chat-scoped, and only ever see sessions from their own chat origin.
 
 ### Persistent `/model` Overrides
 
@@ -740,6 +740,7 @@ Details:
 -   Lookup order is exact channel/thread id first, then the **parent** channel/forum id — so Discord threads inherit their parent channel's override automatically.
 -   Resolution priority for the model is: session `/model` override → `channel_overrides` → global config. A user running `/model` in a chat still wins over the channel default.
 -   The `system_prompt` override replaces the global gateway prompt for that channel (it is ephemeral — injected per turn, not stored in history).
+-   `idle_compact_after_seconds` sets [`compression.idle_compact_after_seconds`](/docs/user-guide/configuration#context-compression) for that channel only: a positive value compacts this channel's idle chats after that many seconds (in the background, before the next message), `0` turns idle compaction off there even when the global value is on. Unset keeps the global value. It is a channel policy, so it also applies after `/new`; like the other `channel_overrides` fields, an edit takes effect after a gateway restart.
 
 ## Per-Platform and Per-Room Intentional Silence
 
@@ -857,11 +858,13 @@ gateway:
 
 **Backward compat:** if `allow_admin_from` is not set for a scope, the tier split is disabled for that scope and every allowed user has full access. Existing installs keep working with no changes — opt in when you want the distinction.
 
-**Answering prompts counts as running the command.** Answering a dangerous-command approval is `/approve` or `/deny`, and answering a slash-command confirmation (`/reset`, `/reload-mcp`, …) runs that command. So in a gated scope a non-admin cannot answer them any other way either: typing a bare `yes` / `always`, a typed confirm reply, or tapping a native button (Telegram, Discord, Slack, Matrix, Feishu, Teams, WhatsApp Cloud, QQ Bot, relay) gets the same _⛔ /approve is admin-only here_ note and the prompt stays pending for an admin. Adding `approve` (or `deny`, or the confirmed command) to `user_allowed_commands` lets members answer, exactly as it lets them type it. Clarify questions are not commands and are unaffected. A narrowed [`approvals.approvers`](/docs/user-guide/security#who-can-answer-an-approval-in-a-shared-chat-approvalsapprovers) takes precedence over this: then the requester, the listed ids and the admins answer.
+**Folded forms have their own key.** Allowing a command does not allow these forms of it: `goal-add` (`/goal add`, `/goal remove`, `/goal subgoals`), `model-runtime` (`/model --runtime`), `status-egress` (the egress block of `/status`) and `help-pages` (`/help <page>`). A list that still names the old command (`subgoal`, `codex-runtime`, `egress`, `commands`) grants its new key, and `topup` grants `billing`.
+
+**Answering prompts counts as running the command.** Answering a dangerous-command approval is `/approve` or `/deny`, and answering a slash-command confirmation (`/reset`, `/reload mcp`, …) runs that command. So in a gated scope a non-admin cannot answer them any other way either: typing a bare `yes` / `always`, a typed confirm reply, or tapping a native button (Telegram, Discord, Slack, Matrix, Feishu, Teams, WhatsApp Cloud, QQ Bot, relay) gets the same _⛔ /approve is admin-only here_ note and the prompt stays pending for an admin. Adding `approve` (or `deny`, or the confirmed command) to `user_allowed_commands` lets members answer, exactly as it lets them type it. Clarify questions are not commands and are unaffected. A narrowed [`approvals.approvers`](/docs/user-guide/security#who-can-answer-an-approval-in-a-shared-chat-approvalsapprovers) takes precedence over this: then the requester, the listed ids and the admins answer.
 
 #### Inspecting your access
 
-Use `/whoami` from any platform to see the active scope, your tier (admin / user / unrestricted), and which slash commands you can run. When an admin list is configured, `/help` and `/commands` show a non-admin only the commands they can actually run (`/help`, `/whoami`, plus `user_allowed_commands`); admins see the full catalog. See the [Telegram](/docs/user-guide/messaging/telegram#slash-command-access-control) and [Discord](/docs/user-guide/messaging/discord#slash-command-access-control) pages for platform-specific examples.
+Use `/whoami` from any platform to see the active scope, your tier (admin / user / unrestricted), and which slash commands you can run. When an admin list is configured, `/help` and `/help <page>` show a non-admin only the commands they can actually run (`/help`, `/whoami`, plus `user_allowed_commands`); admins see the full catalog. See the [Telegram](/docs/user-guide/messaging/telegram#slash-command-access-control) and [Discord](/docs/user-guide/messaging/discord#slash-command-access-control) pages for platform-specific examples.
 
 ## Redirecting the Agent
 
@@ -1263,35 +1266,35 @@ Matrix
 
 Full tools including terminal
 
-DingTalk
+DingTalk (Labs plugin)
 
 `hermes-dingtalk`
 
-Full tools including terminal
+Full tools including terminal, from the `dingtalk` Hermes Labs plugin
 
-Feishu/Lark
+Feishu/Lark (plugin)
 
 `hermes-feishu`
 
-Full tools including terminal
+Full tools + the `feishu_doc` / `feishu_drive` document-comment tools from the official `feishu` plugin
 
-WeCom
+WeCom (Labs plugin)
 
 `hermes-wecom`
 
-Full tools including terminal
+Full tools including terminal, from the `wecom` Hermes Labs plugin
 
-WeCom Callback
+WeCom Callback (Labs plugin)
 
 `hermes-wecom-callback`
 
-Full tools including terminal
+Full tools including terminal, from the `wecom` Hermes Labs plugin
 
-Weixin
+Weixin (plugin)
 
 `hermes-weixin`
 
-Full tools including terminal
+Full tools including terminal, from the official `weixin` plugin (installed by default)
 
 BlueBubbles
 
@@ -1299,11 +1302,11 @@ BlueBubbles
 
 Full tools including terminal
 
-QQBot
+QQBot (plugin)
 
 `hermes-qqbot`
 
-Full tools including terminal
+Full tools including terminal, from the official `qqbot` plugin (installed by default)
 
 Yuanbao (Labs plugin)
 
@@ -1538,14 +1541,14 @@ Defaults to `false`. Only platforms whose adapter implements `delete_message` ho
 -   [Home Assistant Integration](/docs/user-guide/messaging/homeassistant) (plugin catalog)
 -   [Mattermost Setup](/docs/user-guide/messaging/mattermost)
 -   [Matrix Setup](/docs/user-guide/messaging/matrix)
--   [DingTalk Setup](/docs/user-guide/messaging/dingtalk)
--   [Feishu/Lark Setup](/docs/user-guide/messaging/feishu)
--   [WeCom Setup](/docs/user-guide/messaging/wecom)
--   [WeCom Callback Setup](/docs/user-guide/messaging/wecom-callback)
--   [Weixin Setup (WeChat)](/docs/user-guide/messaging/weixin)
+-   [DingTalk](/docs/user-guide/messaging/dingtalk) (Hermes Labs plugin)
+-   [Feishu/Lark](/docs/user-guide/messaging/feishu) (official plugin)
+-   [WeCom](/docs/user-guide/messaging/wecom) (Hermes Labs plugin)
+-   [WeCom Callback](/docs/user-guide/messaging/wecom-callback) (Hermes Labs plugin)
+-   [Weixin (WeChat)](/docs/user-guide/messaging/weixin) (official plugin, installed by default)
 -   [BlueBubbles Setup (iMessage)](/docs/user-guide/messaging/bluebubbles)
 -   [Photon Setup (iMessage)](/docs/user-guide/messaging/photon)
--   [QQBot Setup](/docs/user-guide/messaging/qqbot)
+-   [QQ Bot](/docs/user-guide/messaging/qqbot) (official plugin, installed by default)
 -   [Yuanbao](/docs/user-guide/messaging/yuanbao) (Hermes Labs plugin)
 -   [Microsoft Teams Setup](/docs/user-guide/messaging/teams)
 -   [Teams Meetings Pipeline](/docs/user-guide/messaging/teams-meetings)

@@ -48,6 +48,12 @@ whole module
 
 developer-guide / plugins docs
 
+`agent.credential_pool_plugin`
+
+`external_process_pool_key`
+
+developer-guide / plugins docs
+
 `agent.delegation_backends`
 
 whole module
@@ -450,6 +456,12 @@ developer-guide / plugins docs
 
 developer-guide / plugins docs
 
+`hermes_time`
+
+`deadline_clock`
+
+developer-guide / plugins docs
+
 `plugins.plugin_storage`
 
 whole module
@@ -758,6 +770,12 @@ adding-platform-adapters.md § Public helpers for platform plugins
 
 `gateway.approval_actor`
 
+`approval_is_list_only`
+
+adding-platform-adapters.md § Public helpers for platform plugins
+
+`gateway.approval_actor`
+
 `refusal_text`
 
 adding-platform-adapters.md § Public helpers for platform plugins
@@ -888,6 +906,24 @@ whole module
 
 adding-platform-adapters.md § Public helpers for platform plugins
 
+`gateway.response_filters`
+
+`is_autonomous_silence_response`
+
+adding-platform-adapters.md § Public helpers for platform plugins
+
+`gateway.response_filters`
+
+`is_intentional_silence_response`
+
+adding-platform-adapters.md § Public helpers for platform plugins
+
+`gateway.response_filters`
+
+`strip_trailing_silence_marker`
+
+adding-platform-adapters.md § Public helpers for platform plugins
+
 `gateway.platforms.session_model`
 
 `SessionModelPickerProvider`
@@ -960,6 +996,42 @@ plugin-llm-access.md § From the plugin's frontend: a plugin RPC method (`force=
 
 user-guide/features/plugins.md § Plugin code inside the gateway: which client created the session
 
+`hermes_cli.plugin_session`
+
+`turn_client`
+
+user-guide/features/plugins.md § Plugin code inside the gateway: which client sent the turn and who is attached
+
+`hermes_cli.plugin_session`
+
+`turn_origin`
+
+user-guide/features/plugins.md § Plugin code inside the gateway: which client sent the turn and who is attached
+
+`hermes_cli.plugin_session`
+
+`session_viewers`
+
+user-guide/features/plugins.md § Plugin code inside the gateway: which client sent the turn and who is attached
+
+`hermes_cli.plugin_session`
+
+`session_source`
+
+user-guide/features/plugins.md § Plugin code inside the gateway: how the session was created, delegated children and forks
+
+`hermes_cli.plugin_session`
+
+`in_delegated_child`
+
+user-guide/features/plugins.md § Plugin code inside the gateway: how the session was created, delegated children and forks
+
+`hermes_cli.plugin_session`
+
+`fork_origin`
+
+user-guide/features/plugins.md § Plugin code inside the gateway: how the session was created, delegated children and forks
+
 `agent.file_safety`
 
 `get_read_block_error`
@@ -1008,6 +1080,12 @@ plugins/index.md § Send a credentialed HTTP request without leaking it on redir
 
 plugins/index.md § Read a Retry-After header the way Hermes does
 
+`agent.aux_accounting`
+
+`main_endpoint_pricing_key`
+
+plugins/index.md § Price a main-endpoint call with the key Hermes uses
+
 `hermes_cli.version_info`
 
 `hermes_user_agent`
@@ -1049,3 +1127,123 @@ user-guide/features/plugins.md § A plugin with its own chat client
 `finish`
 
 user-guide/features/plugins.md § A plugin with its own chat client
+
+`hermes_cli.profiles_run_elsewhere`
+
+`mark_profile_run_elsewhere`
+
+user-guide/multi-profile-gateways.md § Profiles a plugin runs elsewhere
+
+`hermes_cli.profiles_run_elsewhere`
+
+`clear_profile_run_elsewhere`
+
+user-guide/multi-profile-gateways.md § Profiles a plugin runs elsewhere
+
+`hermes_cli.profiles_run_elsewhere`
+
+`run_elsewhere`
+
+user-guide/multi-profile-gateways.md § Profiles a plugin runs elsewhere
+
+`cron.plugin_api`
+
+whole module
+
+plugins/index.md § Schedule a job once and read where cron delivers it
+
+`agent.bounded_response`
+
+`read_streaming_error_body`
+
+model-provider-plugin.md § Public helpers for native Gemini reasoning
+
+`agent.gemini_model_family`
+
+whole module
+
+model-provider-plugin.md § Public helpers for native Gemini reasoning
+
+`agent.gemini_urls`
+
+whole module
+
+model-provider-plugin.md § Public helpers for native Gemini reasoning
+
+`agent.output_budget_timeout`
+
+whole module
+
+model-provider-plugin.md § Public helpers for native Gemini reasoning
+
+`agent.process_bootstrap`
+
+`build_keepalive_http_client`
+
+model-provider-plugin.md § Public helpers for native Gemini reasoning
+
+`agent.reasoning_effort`
+
+`bare_gemini_model_id`
+
+model-provider-plugin.md § Public helpers for native Gemini reasoning
+
+`agent.reasoning_effort`
+
+`clamp_effort`
+
+model-provider-plugin.md § Public helpers for native Gemini reasoning
+
+`agent.reasoning_effort`
+
+`gemini_thinking_config`
+
+model-provider-plugin.md § Public helpers for native Gemini reasoning
+
+`agent.reasoning_effort`
+
+`gemini_top_thinking_level`
+
+model-provider-plugin.md § Public helpers for native Gemini reasoning
+
+`agent.ssl_verify`
+
+`resolve_httpx_verify`
+
+model-provider-plugin.md § Public helpers for native Gemini reasoning
+
+`hermes_cli.auth`
+
+`default_httpx_verify`
+
+model-provider-plugin.md § Public helpers for native Gemini reasoning
+
+`hermes_cli.auth`
+
+`get_provider_auth_state`
+
+model-provider-plugin.md § Public helpers for native Gemini reasoning
+
+`hermes_cli.auth`
+
+`nous_portal_base_url`
+
+model-provider-plugin.md § Public helpers for native Gemini reasoning
+
+`hermes_cli.auth`
+
+`resolve_nous_access_token`
+
+model-provider-plugin.md § Public helpers for native Gemini reasoning
+
+`hermes_cli.config_providers`
+
+`get_custom_provider_tls_settings`
+
+model-provider-plugin.md § Public helpers for native Gemini reasoning
+
+`tools.schema_sanitizer`
+
+`normalize_type_array`
+
+model-provider-plugin.md § Public helpers for native Gemini reasoning

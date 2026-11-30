@@ -53,15 +53,15 @@ Kanban
 
 Shape
 
-RPC call (fork → join)
+Tool call that runs child agents inside the calling session
 
 Durable message queue + state machine
 
 Parent
 
-Blocks until child returns
+Gets a handle at once and the result as a later message. Sessions that cannot receive a later message (one-shot runs, cron jobs, Kanban workers) and nested orchestrators wait in the call
 
-Fire-and-forget after `create`
+Gets a task id at once. A gateway, TUI or Desktop chat that creates a task is subscribed to its completion and block events by default; a classic CLI, cron or scripted create is not, and the result's `subscribed` flag says which
 
 Child identity
 
@@ -71,41 +71,41 @@ Named profile with persistent memory
 
 Resumability
 
-None — failed = failed
+A finished or stopped child continues on its own conversation with `action="continue"`. Automatic resume is opt-in (`delegation.auto_resume`)
 
 Block → unblock → re-run; crash → reclaim
 
 Human in the loop
 
-Not supported
+The child cannot ask questions. You can steer or stop it while it runs
 
 Comment / unblock at any point
 
 Agents per task
 
-One call = one subagent
+One subagent per task; one call takes several tasks
 
 N agents over task's life (retry, review, follow-up)
 
 Audit trail
 
-Lost on context compression
+Each child's transcript is stored as a session under the parent's. The parent's context holds only the child's summary
 
-Durable rows in SQLite forever
+Rows in SQLite until the task is deleted. `hermes kanban gc` prunes old events of done and archived tasks
 
 Coordination
 
 Hierarchical (caller → callee)
 
-Peer — any profile reads/writes any task
+Any profile reads and comments on any task on the board. A dispatched worker changes only its own card
 
-**One-sentence distinction:** `delegate_task` is a function call; Kanban is a work queue where every handoff is a row any profile (or human) can see and edit.
+**One-sentence distinction:** `delegate_task` runs child agents inside one conversation and returns their summaries to it; Kanban is a work queue where every handoff is a row any profile (or human) can read.
 
 Don't link a support card to the card it is meant to unblock
 
 A worker that is blocked on `t_parent` and creates a support card for the missing piece must **not** `kanban_link(t_parent, t_support)`: the link makes the support card a _child_ of the blocked parent, so it is gated behind the parent it exists to unblock and neither card ever runs. Reference the parent id in the support card's body instead. `link`/`kanban_link` report `gated: true` and record a `dependency_wait` event when they demote a `ready` child (and `kanban_create` with `parents` does the same when it parks the new card), so the deadlock is visible on the board; `hermes kanban unlink <parent> <child>` releases it.
 
-**Use `delegate_task` when** the parent agent needs a short reasoning answer before continuing, no humans involved, result goes back into the parent's context.
+**Use `delegate_task` when** the result belongs in the parent's own context, the work can end with the session, and no other profile or person needs to pick it up.
 
 **Use Kanban when** work crosses agent boundaries, needs to survive restarts, might need human input, might be picked up by a different role, or needs to be discoverable after the fact.
 
@@ -1157,6 +1157,15 @@ For `kanban_create`, session lineage resolves in this order: explicit `session_i
 
 A chat-originated auto-subscribe is created in `notify+wake` mode: on a terminal event the destination agent both receives the passive message **and** takes a real turn, so it can read the board context and reply in its own voice. See [Delivery modes](#delivery-modes) below.
 
+To stop new tasks from automatically subscribing the current chat, set this in the originating profile's `config.yaml`:
+
+```
+kanban:
+  auto_subscribe_on_create: false
+```
+
+This applies to both the `kanban_create` tool and gateway `/kanban create`. Task creation still succeeds; the gateway omits the subscription confirmation. Existing subscriptions and inherited worker subscriptions remain in place. An idempotent create retry also preserves an existing subscription's delivery mode instead of replacing it with the automatic default. For a passive notification on a particular task, explicitly use `/kanban notify-subscribe <task-id> --platform <platform> --chat-id <chat-id> --delivery-mode notify`; include `--thread-id <thread-id>` when targeting a thread. Passive `notify` delivery does not start an agent turn. An explicit `notify+wake` or `wake` subscription continues to request one.
+
 ### Output truncation in messaging
 
 Gateway platforms have practical message-length caps. If `/kanban list`, `/kanban show`, or `/kanban tail` produce more than ~3800 characters of output, the response is truncated with a `… (truncated; use \`hermes kanban …\` in your terminal for full output)\` footer. The CLI surface has no such cap.
@@ -1615,7 +1624,7 @@ One spawn attempt failed (missing PATH, workspace unmountable, …). Counter inc
 
 `{assignee}`
 
-Dispatcher refused to spawn because the assignee profile does not exist in this home (or is not in `kanban.dispatch_profiles`). Written once per card — repeated only when another event landed in between — so `show`/`tail` name the missing profile without a row per tick. The card stays in `ready`; reassign it or install the profile.
+Dispatcher refused to spawn because the assignee profile does not exist in this home (or is not in `kanban.dispatch_profiles`, or a plugin runs it elsewhere). Written once per card — repeated only when another event landed in between — so `show`/`tail` name the missing profile without a row per tick. The card stays in `ready`; reassign it or install the profile.
 
 `protocol_violation`
 
