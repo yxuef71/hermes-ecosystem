@@ -1,6 +1,8 @@
-# Slash Commands Reference
+# Slash Commands ReferenceCopy Anchor Link
 
 **Source:** https://hermes-agent.nousresearch.com/docs/reference/slash-commands
+
+Copy MarkdownOpen in AI
 
 Hermes has two slash-command surfaces, both driven by a central `COMMAND_REGISTRY` in `hermes_cli/commands.py`:
 
@@ -9,7 +11,7 @@ Hermes has two slash-command surfaces, both driven by a central `COMMAND_REGISTR
 
 Installed skills are also exposed as dynamic slash commands on both surfaces. (`/plan` used to be one of these; it is now a built-in command — see the Session table below.) A skill whose name matches a built-in command (or one of its aliases) never gets its own `/<name>` — the built-in wins and the skill stays loadable via `/skill <name>`; `/skills list`, `/help skills` and the command palette mark such a skill with `slash command /<name> unavailable — name taken by built-in; use /skill <name>`.
 
-## Permissions and admin/user split
+## [Permissions and admin/user split](#permissions-and-adminuser-split)Copy Anchor Link
 
 Every messaging platform that supports a per-user allowlist (Telegram, Discord, Slack, Matrix, Mattermost, Signal, …) also supports a two-tier slash command split: **admins** get every registered command, **regular users** only get the names you list in `user_allowed_commands` (plus the always-allowed floor `/help` and `/whoami`). Configure `allow_admin_from` and `user_allowed_commands` (and the per-group equivalents `group_allow_admin_from` / `group_user_allowed_commands`) inside the platform's `extra:` block in `~/.hermes/config.yaml`.
 
@@ -26,11 +28,11 @@ See the per-platform docs for examples — the structure is identical across pla
 
 If `allow_admin_from` is unset for a scope, that scope stays in unrestricted backward-compat mode — every allowed user can run every command.
 
-## Interactive CLI slash commands
+## [Interactive CLI slash commands](#interactive-cli-slash-commands)Copy Anchor Link
 
 Type `/` in the CLI to open the autocomplete menu. Built-in commands are case-insensitive.
 
-### Session
+### [Session](#session)Copy Anchor Link
 
 Command
 
@@ -50,7 +52,7 @@ Show conversation history (respects `/timestamps`)
 
 `/save <json|md|html> [filename] [redact]`
 
-Export the current session as a JSON snapshot, a Markdown transcript, or a standalone HTML page (`markdown` and `snapshot` are accepted aliases). `redact` scrubs API keys, tokens, and credentials before writing and always comes last, after the optional filename: `/save md notes.md redact`. The file is written on your machine, even when the session runs on a remote gateway (an older gateway without `session.export` can only save default-named JSON on its own host). CLI and TUI: `filename` resolves against the current directory, otherwise the file is auto-named under `~/.hermes/sessions/saved/`. Desktop opens a save dialog (pre-filled with `filename` when given). A bare `/save` prints usage in the classic CLI and saves JSON in the TUI and Desktop.
+Export the current session as a JSON snapshot, a Markdown transcript, or a standalone HTML page (`markdown` and `snapshot` are accepted aliases). `redact` scrubs API keys, tokens, and credentials before writing and always comes last, after the optional filename: `/save md notes.md redact`. The file is written on your machine, even when the session runs on a remote machine (an older Hermes there without `session.export` can only save default-named JSON on its own host). CLI and TUI: `filename` resolves against the current directory, otherwise the file is auto-named under `~/.hermes/sessions/saved/`. Desktop opens a save dialog (pre-filled with `filename` when given). A bare `/save` prints usage in the classic CLI and saves JSON in the TUI and Desktop.
 
 `/prompt` (alias: `/compose`)
 
@@ -86,11 +88,11 @@ Show git changes in the working directory. Default: unstaged changes plus untrac
 
 `/backup`
 
-**CLI only.** One command for state snapshots and profile archives: `snapshot`, `export`, `import` (below). Bare `/backup` lists the three. Desktop runs `/backup export [profile]` and `/backup import` with its own file dialogs; there, bare `/backup` or `/backup snapshot` shows those two forms.
+**CLI only.** One command for state snapshots and agent archives: `snapshot`, `export`, `import` (below). Bare `/backup` lists the three. Desktop runs `/backup export [profile]` and `/backup import` with its own file dialogs; there, bare `/backup` or `/backup snapshot` shows those two forms.
 
 `/backup snapshot [create|restore <id>|prune]`
 
-**CLI only.** Create or restore state snapshots of Hermes config/state. `create [label]` saves a snapshot, `restore <id>` reverts to it, `prune [N]` removes old snapshots, or list all with no args. In classic `hermes chat`, restore closes the local readers and drains the local gateway before restoring offline, then reconnects with the restored history (or creates a new session if the snapshot predates it). A multiplexed secondary profile is stopped and re-served without restarting the other profiles; restoring the launch profile drains the whole gateway. Database restoration retains its exclusive-maintenance gate and SQLite backup safety checks: a holder that cannot be stopped still prevents restoration.
+**CLI only.** Create or restore state snapshots of Hermes config/state. `create [label]` saves a snapshot, `restore <id>` reverts to it, `prune [N]` removes old snapshots, or list all with no args. In classic `hermes chat`, restore closes the local readers and drains the local gateway before restoring offline, then reconnects with the restored history (or creates a new session if the snapshot predates it). A multiplexed secondary agent is stopped and re-served without restarting the other agents; restoring the launch agent drains the whole gateway. Database restoration retains its exclusive-maintenance gate and SQLite backup safety checks: a holder that cannot be stopped still prevents restoration.
 
 `/stop`
 
@@ -142,7 +144,7 @@ Force a full UI repaint (recovers from terminal drift after tmux resize, mouse s
 
 `/status`
 
-Show session info — model, provider, profile, session ID, working directory, title, created/updated timestamps, token totals, agent-running state — followed by a local **Session recap** block (recent user/assistant turn counts, tool result count, top tools used, last few files touched, the latest user prompt, and the latest assistant reply). The recap is computed locally from the in-memory conversation; no LLM call, no prompt-cache impact. When the Docker egress proxy is enabled or set up, its status block follows — enabled/configured/running state, credential source, token mappings, uncovered providers, and the next remediation step.
+Show session info — model, provider, agent, session ID, working directory, title, created/updated timestamps, token totals, agent-running state — followed by a local **Session recap** block (recent user/assistant turn counts, tool result count, top tools used, last few files touched, the latest user prompt, and the latest assistant reply). The recap is computed locally from the in-memory conversation; no LLM call, no prompt-cache impact. When the Docker egress proxy is enabled or set up, its status block follows — enabled/configured/running state, credential source, token mappings, uncovered providers, and the next remediation step.
 
 `/context [all]` (alias: `/ctx`)
 
@@ -176,7 +178,7 @@ Branch the current session into an independent copy (explore a different path). 
 
 Open the learning journey timeline of learned skills + memories. Works in the classic CLI, as a TUI overlay, and in the desktop app (Star Map panel). Not available on messaging platforms. See [Learning Journey](/docs/user-guide/features/memory#learning-journey-journey).
 
-### Configuration
+### [Configuration](#configuration)Copy Anchor Link
 
 Command
 
@@ -188,7 +190,7 @@ Show current configuration
 
 `/model [model-name]`
 
-Show or change the current model. Supports: `/model claude-sonnet-4`, `/model provider:model` (switch providers), `/model custom:model` (custom endpoint), `/model custom:name:model` (named custom provider), `/model custom` (auto-detect from endpoint), OpenRouter account presets (`/model @preset/<slug>` or `/model <model>@preset/<slug>` — presets are account-scoped, so they skip the public model-listing check), and user-defined aliases (`/model fav`, `/model grok` — see [Custom model aliases](#custom-model-aliases)). Flags: `--global` persists the change to config.yaml; `--session` forces session-only; `--once` applies to the next turn only; `--refresh` re-fetches the provider's model list; `--provider <name>` switches backend (session-only unless `--global`); `--reasoning <level>` sets the reasoning effort (`none`, `minimal` … `ultra`) in the same step and with the same scope as the pick; `/model --runtime [auto|codex_app_server|on|off]` toggles the optional [Codex app-server runtime](/docs/user-guide/features/codex-app-server-runtime) for OpenAI/Codex models and named custom providers that are also defined in `~/.codex/config.toml`: `auto` (default) uses Hermes' standard chat completions; `codex_app_server` hands eligible turns to a `codex app-server` subprocess for native shell, apply\_patch, ChatGPT subscription auth, and migrated Codex plugins. Effective on next session. `/model reset` (no flags) drops this session's pick and goes back to `config.yaml`'s model without losing the conversation. A plain `/model <name>` is session-only unless `model.persist_switch_by_default: true` is set — except when no `model.default`/`model.provider` is configured yet, in which case the first pick persists so the profile gets a real default. The same rule governs the desktop composer picker. **Interactive picker:** running `/model` with no arguments opens the provider→model picker; on the model list you can **type to fuzzy-filter** the models (e.g. type `grok` to narrow to matching models), Backspace to trim the filter, Esc to clear it (or close the picker). Selection always resolves to one concrete model — the filter only narrows the list, it never guesses. After the model, a third step offers the reasoning effort for that model (or **Keep current effort**); it is skipped when the catalog says the route has no reasoning control. **Note:** `/model` can only switch between already-configured providers. To add a new provider, exit the session and run `hermes model` from your terminal. **Cost note:** switching models mid-conversation resets the prompt cache — the cache key includes the model, so your next turn re-reads the entire conversation at full input price instead of the ~75%-discounted cached rate. Expected and unavoidable, but worth knowing on long sessions.
+Show or change the current model. Supports: `/model claude-sonnet-4`, `/model provider:model` (switch providers), `/model custom:model` (custom endpoint), `/model custom:name:model` (named custom provider), `/model custom` (auto-detect from endpoint), OpenRouter account presets (`/model @preset/<slug>` or `/model <model>@preset/<slug>` — presets are account-scoped, so they skip the public model-listing check), and user-defined aliases (`/model fav`, `/model grok` — see [Custom model aliases](#custom-model-aliases)). Flags: `--global` persists the change to config.yaml; `--session` forces session-only; `--once` applies to the next turn only; `--refresh` re-fetches the provider's model list; `--provider <name>` switches backend (session-only unless `--global`); `--reasoning <level>` sets the reasoning effort (`none`, `minimal` … `ultra`) in the same step and with the same scope as the pick; `/model --runtime [auto|codex_app_server|on|off]` toggles the optional [Codex app-server runtime](/docs/user-guide/features/codex-app-server-runtime) for OpenAI/Codex models and named custom providers that are also defined in `~/.codex/config.toml`: `auto` (default) uses Hermes' standard chat completions; `codex_app_server` hands eligible turns to a `codex app-server` subprocess for native shell, apply\_patch, ChatGPT subscription auth, and migrated Codex plugins. Effective on next session. `/model reset` (no flags) drops this session's pick and goes back to `config.yaml`'s model without losing the conversation. A plain `/model <name>` is session-only unless `model.persist_switch_by_default: true` is set — except when no `model.default`/`model.provider` is configured yet, in which case the first pick persists so the agent gets a real default. The same rule governs the desktop composer picker. **Interactive picker:** running `/model` with no arguments opens the provider→model picker; on the model list you can **type to fuzzy-filter** the models (e.g. type `grok` to narrow to matching models), Backspace to trim the filter, Esc to clear it (or close the picker). Selection always resolves to one concrete model — the filter only narrows the list, it never guesses. After the model, a third step offers the reasoning effort for that model (or **Keep current effort**); it is skipped when the catalog says the route has no reasoning control. **Note:** `/model` can only switch between already-configured providers. To add a new provider, exit the session and run `hermes model` from your terminal. **Cost note:** switching models mid-conversation resets the prompt cache — the cache key includes the model, so your next turn re-reads the entire conversation at full input price instead of the ~75%-discounted cached rate. Expected and unavoidable, but worth knowing on long sessions.
 
 `/personality`
 
@@ -212,11 +214,11 @@ Show or change the display skin/theme
 
 `/backup export [profile] [-o out.tar.gz]`
 
-**CLI only.** Pack a profile into a shareable `.tar.gz` — skills, memory, persona, crons, plugins, settings, and (from the desktop) themes and layout. Credentials (`auth.json`, `.env`) are stripped. Defaults to the active profile and `<name>.tar.gz` in the current directory. Same archive as `hermes profile export`; for a versioned, updatable share use a [profile distribution](/docs/user-guide/profile-distributions) instead.
+**CLI only.** Pack an agent into a shareable `.tar.gz` — skills, memory, persona, crons, plugins, settings, and (from the desktop) themes and layout. Credentials (`auth.json`, `.env`) are stripped. Defaults to the active agent and `<name>.tar.gz` in the current directory. Same archive as `hermes profile export`; for a versioned, updatable share use an [agent distribution](/docs/user-guide/profile-distributions) instead.
 
 `/backup import <archive.tar.gz> [--name <name>]`
 
-**CLI only.** Install a profile archive as a new profile, inferring the name from the archive unless `--name` is given. Refuses to overwrite an existing profile and cannot import as `default`. Creates a shell wrapper when the name is free. See [Export and import a profile file](/docs/user-guide/profile-distributions#export-and-import-a-profile-file).
+**CLI only.** Install an agent archive as a new agent, inferring the name from the archive unless `--name` is given. Refuses to overwrite an existing agent and cannot import as `default`. Creates a shell wrapper when the name is free. See [Export and import an agent file](/docs/user-guide/profile-distributions#export-and-import-a-profile-file).
 
 `/statusbar` (alias: `/sb`)
 
@@ -254,7 +256,7 @@ CLI-only: toggle `[HH:MM]` timestamps on messages and in `/history`.
 
 CLI-only: toggle the "Hey Hermes" wake word listener.
 
-### Tools & Skills
+### [Tools & Skills](#tools--skills)Copy Anchor Link
 
 Command
 
@@ -263,6 +265,10 @@ Description
 `/tools [list|disable|enable] [name...]`
 
 Manage tools: list available tools, or disable/enable specific tools for the current session. Disabling a tool removes it from the agent's toolset and triggers a session reset.
+
+`/mcp`
+
+CLI-only. Open the interactive MCP server picker to inspect configured and plugin MCP servers, toggle individual tools live (zero reconnects), reconnect, enable/disable, or authenticate/deauthenticate OAuth servers.
 
 `/toolsets`
 
@@ -314,7 +320,7 @@ Background skill maintenance — `status`, `run`, `pin`, `archive`. See [Curator
 
 `/kanban <action>`
 
-Drive the multi-profile, multi-project collaboration board without leaving chat. Full `hermes kanban` surface is available: `/kanban list`, `/kanban show t_abc`, `/kanban create "title" --assignee X`, `/kanban comment t_abc "text"`, `/kanban unblock t_abc`, `/kanban dispatch`, etc. Multi-board support included: `/kanban boards list`, `/kanban boards create <slug>`, `/kanban boards switch <slug>`, `/kanban --board <slug> <action>`. See [Kanban slash command](/docs/user-guide/features/kanban#kanban-slash-command).
+Drive the multi-agent, multi-project collaboration board without leaving chat. Full `hermes kanban` surface is available: `/kanban list`, `/kanban show t_abc`, `/kanban create "title" --assignee X`, `/kanban comment t_abc "text"`, `/kanban unblock t_abc`, `/kanban dispatch`, etc. Multi-board support included: `/kanban boards list`, `/kanban boards create <slug>`, `/kanban boards switch <slug>`, `/kanban --board <slug> <action>`. See [Kanban slash command](/docs/user-guide/features/kanban#kanban-slash-command).
 
 `/connectors`
 
@@ -332,7 +338,7 @@ List installed plugins and their status; `update` updates every plugin that has 
 
 Toggle or adopt a [petdex](/docs/user-guide/features/pets) mascot. `/pet` toggles the pane, `/pet list` shows installed pets, `/pet <slug>` adopts a specific one, `/pet hatch <description>` generates a brand-new petdex pet from a text description, using the configured image backend (OpenRouter / Nous Portal).
 
-### Info
+### [Info](#info)Copy Anchor Link
 
 Command
 
@@ -400,9 +406,9 @@ Update Hermes Agent to the latest version.
 
 `/profile`
 
-Show active profile name and home directory
+Show active agent name and home directory
 
-### Exit
+### [Exit](#exit)Copy Anchor Link
 
 Command
 
@@ -412,7 +418,7 @@ Description
 
 Exit the CLI (also: `/exit`).
 
-### Dynamic CLI slash commands
+### [Dynamic CLI slash commands](#dynamic-cli-slash-commands)Copy Anchor Link
 
 Command
 
@@ -426,9 +432,11 @@ Load any installed skill as an on-demand command. Example: `/youtube-content`, `
 
 Search, browse, inspect, install, audit, publish, and configure skills from registries and the official optional-skills catalog.
 
-### Quick Commands
+### [Quick Commands](#quick-commands)Copy Anchor Link
 
 User-defined quick commands map a short slash command to either a shell command or another slash command. Configure them in `~/.hermes/config.yaml`:
+
+Copy Text
 
 ```
 quick_commands:
@@ -447,13 +455,15 @@ Then type `/status`, `/deploy`, or `/inbox` in the CLI or a messaging platform. 
 
 String-only prompt shortcuts are not supported as quick commands. Put longer reusable prompts in a skill, or use `type: alias` to point at an existing slash command.
 
-### Custom model aliases
+### [Custom model aliases](#custom-model-aliases)Copy Anchor Link
 
 Define your own short names for models you use often, then reach them with `/model <alias>` in a running session, `hermes chat --model <alias>` at startup, or any messaging platform. Aliases work identically in these paths, on session-only (default) and `--global` switches.
 
 Two config formats are supported:
 
 **Full form** — pin an exact model, provider, and optionally a base URL. Put this in `~/.hermes/config.yaml`:
+
+Copy Text
 
 ```
 model_aliases:
@@ -478,12 +488,16 @@ An alias with its own `base_url` can carry that endpoint's credential via `api_k
 
 **Short form** — `provider/model` in one string. Set from the shell without editing YAML:
 
+Copy Text
+
 ```
 hermes config set model.aliases.fav anthropic/claude-opus-4.6
 hermes config set model.aliases.grok x-ai/grok-4
 ```
 
 Then in chat:
+
+Copy Text
 
 ```
 /model fav            # session-only
@@ -492,11 +506,11 @@ Then in chat:
 
 User aliases take precedence over built-in short names, so naming an alias `sonnet`, `kimi`, `opus`, etc. will shadow the built-in. Alias names are case-insensitive.
 
-### Alias Resolution
+### [Alias Resolution](#alias-resolution)Copy Anchor Link
 
 Commands support prefix matching: typing `/h` resolves to `/help`, `/mod` resolves to `/model`. When a prefix is ambiguous (matches multiple commands), the first match in registry order wins. Full command names and registered aliases always take priority over prefix matches.
 
-## Messaging slash commands
+## [Messaging slash commands](#messaging-slash-commands)Copy Anchor Link
 
 > **Slack thread commands (`!` prefix):** Slack itself blocks native slash commands inside message threads ("/queue is not supported in threads. Sorry!") and never delivers them to Hermes. Inside a Slack thread, use the `!` prefix instead — `!stop`, `!new`, `!status` — and the gateway dispatches it exactly like the slash form. `@Hermes !stop` and `@Hermes /stop` work in threads too. Only the first token is checked against the known command list, so messages like `!nice work` pass through to the agent unchanged. See [Using commands inside threads](/docs/user-guide/messaging/slack#using-commands-inside-threads-the-cmd-prefix) for details.
 
@@ -520,7 +534,7 @@ Show session info, followed by a local **Session recap** block (recent turn coun
 
 `/stop`
 
-Interrupt the running agent and its background subagents, and kill every background process this chat's session started, earlier turns included (also when no turn is running). Other chats' and other profiles' processes keep running.
+Interrupt the running agent and its background subagents, and kill every background process this chat's session started, earlier turns included (also when no turn is running). Other chats' and other agents' processes keep running.
 
 `/discard`
 
@@ -612,7 +626,7 @@ Show git changes in the working directory (fenced and truncated to platform mess
 
 `/bg <prompt>`
 
-Run a prompt in a separate background session. Results are delivered back to the same chat when the task finishes. See [Messaging Background Sessions](/docs/user-guide/messaging/#background-sessions).
+Run a prompt in a separate background session. Results are delivered back to the same chat when the task finishes. See [Messaging Background Sessions](/docs/user-guide/messaging#background-sessions).
 
 `/btw <question>`
 
@@ -708,7 +722,7 @@ Review pending **skill** writes staged by the write-approval gate (`skills.write
 
 `/kanban <action>`
 
-Drive the multi-profile, multi-project collaboration board from chat — identical argument surface to the CLI. Bypasses the running-agent guard, so `/kanban unblock t_abc`, `/kanban comment t_abc "…"`, `/kanban list --mine`, `/kanban boards switch <slug>`, etc. work mid-turn. `/kanban create …` auto-subscribes the originating chat to the new task's terminal events. See [Kanban slash command](/docs/user-guide/features/kanban#kanban-slash-command).
+Drive the multi-agent, multi-project collaboration board from chat — identical argument surface to the CLI. Bypasses the running-agent guard, so `/kanban unblock t_abc`, `/kanban comment t_abc "…"`, `/kanban list --mine`, `/kanban boards switch <slug>`, etc. work mid-turn. `/kanban create …` auto-subscribes the originating chat to the new task's terminal events. See [Kanban slash command](/docs/user-guide/features/kanban#kanban-slash-command).
 
 `/platforms [list|pause <name>|resume <name>]`
 
@@ -724,7 +738,7 @@ Cycle tool progress display, or set it with a mode word. **Off by default on mes
 
 `/yolo`
 
-Toggle YOLO mode — skip all dangerous command approval prompts.
+Toggle YOLO mode — skip all dangerous command approval prompts. Turning it on takes a gateway admin in a DM or per-user session; it is refused in shared chats and threads.
 
 `/approve [session|always]`
 
@@ -754,9 +768,9 @@ Show messaging help; `/help <page>` browses all commands and skills page by page
 
 Invoke any installed skill by name.
 
-## Notes
+## [Notes](#notes)Copy Anchor Link
 
--   `/skin`, `/backup`, bare `/reload` (`.env`), `/tools`, `/toolsets`, `/browser`, `/config`, `/cron`, `/paste`, `/image`, `/statusbar`, `/plugins`, `/wake`, `/journey`, `/redraw`, `/clear`, `/history`, `/copy`, `/handoff`, `/prompt`, `/pet`, `/timestamps`, and `/quit` are **CLI-only** commands.
+-   `/skin`, `/backup`, bare `/reload` (`.env`), `/tools`, `/mcp`, `/toolsets`, `/browser`, `/config`, `/cron`, `/paste`, `/image`, `/statusbar`, `/plugins`, `/wake`, `/journey`, `/redraw`, `/clear`, `/history`, `/copy`, `/handoff`, `/prompt`, `/pet`, `/timestamps`, and `/quit` are **CLI-only** commands.
 -   `/skills` is **CLI-only for search/browse/install**; its write-approval review subcommands (`pending`, `approve`, `reject`, `diff`, `approval`) also work on messaging platforms when `skills.write_approval` is on. `/memory` works on **both** surfaces.
 -   `/verbose` is **CLI-only by default**, but can be enabled for messaging platforms by setting `display.tool_progress_command: true` in `config.yaml`. When enabled, it cycles the `display.tool_progress` mode and saves to config.
 -   `/verbose focus` and the `/verbose` modes share one suppression path (`display.tool_progress`), so they can never contradict each other: `/verbose focus on` pins tool progress to `off` and stashes your mode under `display.focus_saved_tool_progress`; `/verbose focus off` restores it; cycling `/verbose` while focus is on takes the mode back and clears the focus badge. Focus view is display-only — it never changes conversation history, the system prompt, or anything sent to the model, so it has zero prompt-cache impact.
@@ -768,7 +782,7 @@ Invoke any installed skill by name.
 -   `/connectors` is **TUI-only**.
 -   In the TUI, bare `/resume` opens the session switcher (live sessions in this TUI process plus saved ones). `hermes --tui --resume <id-or-title>` opens a saved transcript at launch.
 
-## Confirmation prompts for destructive commands
+## [Confirmation prompts for destructive commands](#confirmation-prompts-for-destructive-commands)Copy Anchor Link
 
 The CLI prompts before running slash commands that throw away unsaved session state. The current destructive set is:
 
@@ -798,7 +812,7 @@ For each of these the CLI opens a three-choice modal: **Approve Once** (proceed 
 
 Set `approvals.destructive_slash_confirm: false` in `~/.hermes/config.yaml` to disable the prompts globally; set it back to `true` to re-enable. See [Security — Destructive slash command confirmation](/docs/user-guide/security#dangerous-command-approval) for context.
 
-## Renamed commands
+## [Renamed commands](#renamed-commands)Copy Anchor Link
 
 A renamed command runs nothing: typing the old name answers one line pointing at the new one. `_` and `-` are the same character in every command name (`/set_home` is `/set-home`), so underscore spellings are not listed.
 
@@ -897,3 +911,7 @@ New
 `/proactive`
 
 `/loop`
+
+[Edit on GitHub](https://github.com/NousResearch/hermes-agent/edit/main/apps/docs/content/en/reference/slash-commands.md)
+
+Last updated on

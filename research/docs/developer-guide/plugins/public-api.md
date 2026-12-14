@@ -1,6 +1,8 @@
-# Public plugin API
+# Public plugin APICopy Anchor Link
 
 **Source:** https://hermes-agent.nousresearch.com/docs/developer-guide/plugins/public-api
+
+Copy MarkdownOpen in AI
 
 These are the Hermes modules and names a plugin may import. `hermes plugins validate` reads the same list (`hermes_cli/data/plugin_api.json`) and warns, without failing, on any other import of a Hermes module (catalog rule 9: public surfaces only). Imports of the standard library, third-party packages, the plugin's own modules, and imports under `if TYPE_CHECKING:` are never flagged.
 
@@ -75,6 +77,12 @@ developer-guide / plugins docs
 `hermes_cli.auth`
 
 `resolve_external_process_provider_credentials`
+
+developer-guide / plugins docs
+
+`hermes_cli.auth_zai_kimi`
+
+`detect_cached_zai_base_url`
 
 developer-guide / plugins docs
 
@@ -720,6 +728,12 @@ prose in memory-provider / model-provider / terminal-environment plugin pages (t
 
 prose in memory-provider / model-provider / terminal-environment plugin pages (tools.environments:BaseEnvironment is the package's `__all__` re-export)
 
+`plugins.memory.config_schema`
+
+whole module
+
+prose in memory-provider / model-provider / terminal-environment plugin pages (tools.environments:BaseEnvironment is the package's `__all__` re-export)
+
 `tools.environments.base`
 
 `BaseEnvironment`
@@ -783,6 +797,12 @@ adding-platform-adapters.md § Public helpers for platform plugins
 `gateway.approval_actor`
 
 `slash_confirm_refusal`
+
+adding-platform-adapters.md § Public helpers for platform plugins
+
+`approval.slash_confirm`
+
+`resolve`
 
 adding-platform-adapters.md § Public helpers for platform plugins
 
@@ -990,6 +1010,12 @@ plugins/index.md § platform plugins: read session identity through the task-loc
 
 plugin-llm-access.md § From the plugin's frontend: a plugin RPC method (`force=True` where secrets must never leave)
 
+`hermes_cli.plugin_rpc`
+
+`PluginClientRequestError`
+
+developer-guide/plugins/index.md § Asking your desktop half (ctx.request\_client)
+
 `hermes_cli.plugin_session`
 
 `session_client`
@@ -1011,6 +1037,18 @@ user-guide/features/plugins.md § Plugin code inside the gateway: which client s
 `hermes_cli.plugin_session`
 
 `session_viewers`
+
+user-guide/features/plugins.md § Plugin code inside the gateway: which client sent the turn and who is attached
+
+`hermes_cli.plugin_session`
+
+`active_clients`
+
+user-guide/features/plugins.md § Plugin code inside the gateway: which client sent the turn and who is attached
+
+`hermes_cli.plugin_session`
+
+`webhook_delivery_platforms`
 
 user-guide/features/plugins.md § Plugin code inside the gateway: which client sent the turn and who is attached
 
@@ -1092,6 +1130,18 @@ plugins/index.md § Price a main-endpoint call with the key Hermes uses
 
 plugins/index.md § Send the Hermes User-Agent header
 
+`hermes_cli.auth_xai`
+
+`resolve_xai_http_credentials`
+
+plugins/index.md § Call xAI with the credentials Hermes resolves
+
+`hermes_cli.auth_xai`
+
+`has_xai_credentials`
+
+plugins/index.md § Call xAI with the credentials Hermes resolves
+
 `hermes_cli.chat_launch`
 
 `hermes_command`
@@ -1151,6 +1201,12 @@ user-guide/multi-profile-gateways.md § Profiles a plugin runs elsewhere
 whole module
 
 plugins/index.md § Schedule a job once and read where cron delivers it
+
+`hermes_cli.gateway_platform_live`
+
+`reconcile_running_gateway_platforms`
+
+plugins/index.md § Reconcile a profile's platforms in a running gateway
 
 `agent.bounded_response`
 
@@ -1247,3 +1303,19 @@ model-provider-plugin.md § Public helpers for native Gemini reasoning
 `normalize_type_array`
 
 model-provider-plugin.md § Public helpers for native Gemini reasoning
+
+`hermes_cli.config_effective`
+
+`load_root_config`
+
+plugins/index.md § Read the root Hermes home's config
+
+`hermes_cli.config_effective`
+
+`RootConfigUnavailable`
+
+plugins/index.md § Read the root Hermes home's config
+
+[Edit on GitHub](https://github.com/NousResearch/hermes-agent/edit/main/apps/docs/content/en/developer-guide/plugins/public-api.md)
+
+Last updated on

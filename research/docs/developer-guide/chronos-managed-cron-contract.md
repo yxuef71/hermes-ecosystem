@@ -1,12 +1,16 @@
-# Chronos managed-cron — agent ↔ NAS wire contract
+# Chronos managed-cron — agent ↔ NAS wire contractCopy Anchor Link
 
 **Source:** https://hermes-agent.nousresearch.com/docs/developer-guide/chronos-managed-cron-contract
+
+Copy MarkdownOpen in AI
 
 **Status:** authoritative wire spec for the Chronos cron provider. **Audience:** the NAS-side implementer of the `agent-cron` endpoints (`nous-account-service`) and anyone debugging the managed-cron path.
 
 Chronos lets a hosted Hermes gateway **scale to zero** while idle and still fire cron jobs. Instead of an in-process 60-second ticker, the agent asks NAS to arm exactly **one external one-shot per job at that job's real next-fire time**. NAS calls the agent back at fire time over an authenticated webhook; the agent runs the job and re-arms the next one-shot. Between fires the agent process can be fully stopped — it wakes only on a genuine fire.
 
 The external scheduler NAS uses to implement the one-shots is an **internal NAS implementation detail**. The agent never talks to it, never holds its credentials, and never names it. The agent only knows the three NAS endpoints below.
+
+Copy Text
 
 ```
 create/update/pause/resume/remove a cron job (agent side)
@@ -28,7 +32,7 @@ NAS mints a short-lived agent-audience JWT (purpose=cron_fire)
 agent verifies the NAS JWT → store CAS claim → run_one_job → re-arm next one-shot
 ```
 
-## Trust model (read this first)
+## [Trust model (read this first)](#trust-model-read-this-first)Copy Anchor Link
 
 Hop
 
@@ -70,12 +74,14 @@ No new secret is introduced on the agent: hop 1 reuses the token the agent alrea
 
 * * *
 
-## Endpoint 1 — `POST /api/agent-cron/provision` (agent → NAS)
+## [Endpoint 1 — `POST /api/agent-cron/provision` (agent → NAS)](#endpoint-1--post-apiagent-cronprovision--agent--nas)Copy Anchor Link
 
 Arm (or re-arm, idempotently) exactly one one-shot for a job.
 
 -   **Auth:** `Authorization: Bearer <agent Nous access token>`. NAS validates via its normal agent-token path and scopes the row to the calling agent/org.
 -   **Request body:**
+    
+    Copy Text
     
     ```
     {
@@ -92,14 +98,14 @@ Arm (or re-arm, idempotently) exactly one one-shot for a job.
 -   **Action:** arm one one-shot to fire at `fire_at`, destined for the NAS **relay** route (Endpoint 3) — NOT the agent directly, so NAS stays in the loop to mint the agent JWT. Persist `(agent_id, job_id, schedule_id, agent_callback_url)`.
 -   **Response:** `200 {"schedule_id": "<opaque>"}`.
 
-## Endpoint 2 — `POST /api/agent-cron/cancel` (agent → NAS)
+## [Endpoint 2 — `POST /api/agent-cron/cancel` (agent → NAS)](#endpoint-2--post-apiagent-croncancel--agent--nas)Copy Anchor Link
 
 -   **Auth:** same as Endpoint 1.
 -   **Body:** `{"job_id": "ab12cd34"}`.
 -   **Action:** cancel the armed one-shot for `(agent_id, job_id)` and delete the row. Idempotent — cancelling an unknown job is a 200 no-op.
 -   **Response:** `200 {"ok": true}`.
 
-## Endpoint 3 — `POST /api/agent-cron/relay` (scheduler → NAS, the fire relay)
+## [Endpoint 3 — `POST /api/agent-cron/relay` (scheduler → NAS, the fire relay)](#endpoint-3--post-apiagent-cronrelay--scheduler--nas-the-fire-relay)Copy Anchor Link
 
 -   **Auth:** the scheduler's request **signature**, verified by NAS with the signature path it already has. This is the trust boundary for the fire — a forged relay call must be rejected here.
 -   **Action:**
@@ -111,14 +117,14 @@ Arm (or re-arm, idempotently) exactly one one-shot for a job.
 
 * * *
 
-## Inbound `POST /api/cron/fire` (NAS → agent) — agent side, already implemented
+## [Inbound `POST /api/cron/fire` (NAS → agent) — agent side, already implemented](#inbound-post-apicronfire--nas--agent--agent-side-already-implemented)Copy Anchor Link
 
 This is the agent endpoint NAS calls in Endpoint 3 step 3. Two hops on hosted deployments:
 
-1.  **Dashboard app** (`hermes_cli/web_server.py`) — the agent's only public HTTP surface (the Fly proxy exposes exactly one port, the dashboard's). It is in `PUBLIC_API_PATHS` so the dashboard cookie gate lets the bearer-JWT callback through to the verifier. The dashboard verifies the JWT, resolves the job's profile, then **forwards** the fire to hop 2 on loopback with the NAS bearer preserved — it does NOT execute the job itself.
-2.  **Gateway `APIServerAdapter`** (`gateway/platforms/api_server.py`, loopback bind, default port 8642) — re-verifies the JWT (defense in depth) and runs the job with the gateway's **live platform adapters**, which is what makes delivery work for relay-fronted logical platforms and E2EE rooms (the standalone send path can serve neither). Self-host API-server deployments that expose the api\_server directly hit hop 2 without hop 1.
+1.  **Dashboard app** (`hermes_cli/web_server.py`) — the agent's only public HTTP surface (the Fly proxy exposes exactly one port, the dashboard's). It is in `PUBLIC_API_PATHS` so the dashboard cookie gate lets the bearer-JWT callback through to the verifier. The dashboard verifies the JWT, resolves the job's agent, then **hands** the fire to hop 2 with the NAS bearer preserved — it does NOT execute the job itself.
+2.  **Gateway `cron-fire` control-socket verb** (`gateway/cron_fire.py`) — the gateway's owner-only local control socket, which every running gateway binds, so the hop does not depend on the API server channel (it may be off or have no key). The active cron provider re-verifies the JWT (`CronScheduler.verify_fire`, defense in depth) and the job runs with the gateway's **live platform adapters**, which is what makes delivery work for relay-fronted logical platforms and E2EE rooms (the standalone send path can serve neither). Self-host API-server deployments that point the callback at the api\_server directly reach its `POST /api/cron/fire` route instead (`gateway/platforms/api_server.py`), with the same admission rules.
 
-Gateway unreachable from hop 1 (scale-to-zero wake still booting, restart window, api\_server disabled) → the dashboard returns **503** and NAS retries (non-2xx = retryable, below); the store CAS de-dupes the eventual double fire. There is deliberately no in-dashboard execution fallback. The verifier is `plugins/cron/chronos/verify.py`.
+Gateway unreachable from hop 1 (scale-to-zero wake still booting, restart window, gateway stopped) → the dashboard returns **503** and NAS retries (non-2xx = retryable, below); the store CAS de-dupes the eventual double fire. There is deliberately no in-dashboard execution fallback. The verifier is `plugins/cron_providers/chronos/verify.py`.
 
 -   **Auth:** `Authorization: Bearer <NAS-minted JWT>`. The agent verifies:
     -   signature against the NAS JWKS (`cron.chronos.nas_jwks_url`),
@@ -126,24 +132,25 @@ Gateway unreachable from hop 1 (scale-to-zero wake still booting, restart window
     -   `iss` == `cron.chronos.portal_url`,
     -   `exp` / `nbf` (30s leeway),
     -   `purpose == "cron_fire"` — a general agent JWT (no/other purpose) is rejected so it can't be replayed against this endpoint.
--   **Body:** `{"job_id": "ab12cd34", "fire_at": "..."}` (only `job_id` is used).
+-   **Body:** `{"job_id": "ab12cd34", "fire_at": "..."}`. `fire_at` names the slot the fire was armed for; the dashboard forwards it to the gateway.
 -   **Behavior:**
     -   invalid/missing/forged/expired/wrong-aud/wrong-purpose token → **401**, no execution.
     -   missing `job_id` → **400**.
+    -   the `cron-fire` verb on a gateway running the built-in ticker (more than one profile, below) → **200 `{"status": "gone"}`**, nothing claimed: that ticker runs the job.
     -   gateway still starting (a scale-to-zero wake) → the fire waits up to 7 s, counted from receipt, for the gateway to finish starting. If it doesn't, or a drain begins meanwhile → **503** `{"error": "gateway unreachable; retry"}` with `Retry-After: 60`, nothing claimed (NAS retries).
     -   valid → **202 `{"status": "accepted", "job_id": "..."}`** immediately, and the job runs in the background. 202-before-run means a long agent turn never trips the relay's HTTP timeout.
--   **At-most-once:** the agent claims the job with a store-level compare-and-set (`claim_job_for_fire`) before running. A relay/scheduler retry that arrives while the first fire is in flight (or after it completed) loses the claim and does not double-run.
+-   **At-most-once:** the agent claims the job with a store-level compare-and-set (`claim_job_for_fire`) before running. A relay/scheduler retry that arrives while the first fire is in flight (or after it completed) loses the claim and does not double-run: after completion the claim is gone, so the retry's `fire_at` is what identifies it. A slot whose run is still in flight or completed answers **200 `{"status": "duplicate"}`**. That covers a hand-off the dashboard timed out on (503) while the gateway was still waiting on a busy ledger and then ran the fire anyway. A fire without `fire_at` keeps the claim-only check.
 
 * * *
 
-## At-most-once & re-arm semantics
+## [At-most-once & re-arm semantics](#at-most-once--re-arm-semantics)Copy Anchor Link
 
 -   **Recurring (cron/interval):** on fire, the agent advances `next_run_at` (under its store lock) as part of the claim, runs the job, then re-provisions a one-shot for the new `next_run_at`. A duplicate relay for the old `fire_at` finds the claim taken / time advanced and is dropped.
 -   **One-shot (`30m`, `+90s`, etc.):** fires once; `mark_job_run` marks it completed. No re-arm.
 -   **`repeat.times = N`:** `mark_job_run` deletes the job at the limit, so `get_job` returns `None` after the final fire → the agent does **not** re-arm → the schedule stops cleanly with no orphaned one-shot.
 -   **Multi-replica agents:** the store CAS makes the fire at-most-once across N gateway replicas sharing one `HERMES_HOME` — exactly one replica runs each fire.
 
-## Reconcile (self-healing)
+## [Reconcile (self-healing)](#reconcile-self-healing)Copy Anchor Link
 
 The agent reconciles desired (`jobs.json`) vs armed on:
 
@@ -153,7 +160,7 @@ The agent reconciles desired (`jobs.json`) vs armed on:
 
 Reconcile arms missing/changed-time jobs and cancels orphans. A missed provision (transient NAS error) self-heals on the next reconcile. There is **no periodic wake** of a sleeping agent — that would negate scale-to-zero.
 
-## Config (agent side)
+## [Config (agent side)](#config-agent-side)Copy Anchor Link
 
 All non-secret (`cron.chronos.*` in `config.yaml`); the agent holds no scheduler credentials. For hosted agents NAS sets these at provision time:
 
@@ -181,10 +188,18 @@ this agent's JWT `aud` (`agent:{instance_id}`)
 
 NAS JWKS for verifying the fire JWT
 
+NAS writes these into the **root** Hermes home's `config.yaml` only (`HERMES_HOME=/opt/data` on hosted agents) and checks them there. They describe the machine, not an agent, so arming and both fire verifiers read every `cron.chronos.*` key from the root config for every agent, whether a request runs in a multiplexed `/p/<profile>/` scope or the process was launched as an agent (`plugins/cron_providers/chronos/settings.py`). A named agent's own copy, taken when it was cloned or imported (possibly from another agent, or before a host move), is ignored. `cron.provider` is still read from the active agent.
+
 If `callback_url` / `portal_url` is blank or the agent has no Nous login, `is_available()` returns False and the resolver falls back to the built-in in-process ticker — cron never loses its trigger.
 
 **Identity rejection at runtime (`403 invalid_client`).** `is_available()` is config-only, so it cannot tell whether the stored Nous token is the identity NAS maps to a provisioned instance (hop 1 above). When `provision` answers 403 `invalid_client` — the token in `auth.json` is a plain `hermes-cli` user login rather than the `hermes-cli-vps` bootstrap session or an `agent:*` client — the rejection is deterministic for the life of that credential: every arm, re-arm and `list` would fail the same way, and a `hermes auth` re-login makes it permanent (it _replaces_ the bootstrap session; only NAS can re-mint one). The provider therefore logs ONE warning naming that remedy, stops calling NAS, and starts the built-in ticker for the rest of the process so jobs keep firing on time instead of only through the late misfire sweep (`cron.misfire_grace_minutes`). Transient failures (5xx, transport) do not degrade; the next reconcile retries them.
 
-## Escape hatch (not default)
+**More than one profile.** The NAS registry is keyed by instance, not by profile, so Chronos serves single-profile hosts only. Elsewhere the gateway runs the built-in ticker, and every arming path asks the same `effective_cron_scheduler()`, so nothing is armed in NAS. A gateway that fell back cancels the one-shots armed for each profile's jobs at start (best-effort).
+
+## [Escape hatch (not default)](#escape-hatch-not-default)Copy Anchor Link
 
 The inbound `/api/cron/fire` verifier is pluggable (`get_fire_verifier()`). If relay volume through NAS ever saturates, a direct scheduler→agent mode with a per-job NAS-minted cron-key can replace the NAS-JWT verifier with **no change to the webhook handler**. NAS-mediated (this contract) is the default.
+
+[Edit on GitHub](https://github.com/NousResearch/hermes-agent/edit/main/apps/docs/content/en/developer-guide/chronos-managed-cron-contract.md)
+
+Last updated on

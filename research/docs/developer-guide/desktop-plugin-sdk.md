@@ -1,6 +1,8 @@
-# Desktop Plugin SDK
+# Desktop Plugin SDKCopy Anchor Link
 
 **Source:** https://hermes-agent.nousresearch.com/docs/developer-guide/desktop-plugin-sdk
+
+Copy MarkdownOpen in AI
 
 The native [Hermes Desktop](/docs/user-guide/desktop) app is contribution-driven: every surface in the window — panes, routes, sidebar nav, status-bar items, palette entries, keybinds, themes — registers into one central registry. Core registers its surfaces exactly the way a plugin does, so the plugin story is the real one, not a bolted-on afterthought.
 
@@ -10,19 +12,19 @@ This is not the web-dashboard plugin SDK
 
 "Plugin" means several unrelated things across Hermes. This page is the **native desktop app** (`hermes desktop`) SDK — the `@hermes/plugin-sdk` module and `$HERMES_HOME/desktop-plugins/`. The **web dashboard** (`hermes dashboard`) has its own, unrelated plugin system on `window.__HERMES_PLUGIN_SDK__` with a `manifest.json` — documented at [Extending the Dashboard](/docs/user-guide/features/extending-the-dashboard). Python CLI/gateway plugins are documented at [Build a Hermes Plugin](/docs/developer-guide/plugins). The three do not share code, APIs, or delivery. Only the backend `plugin_api.py` namespace (`/api/plugins/<id>`) is shared between the desktop and dashboard SDKs.
 
-## Mental model
+## [Mental model](#mental-model)Copy Anchor Link
 
 The SDK follows the VS Code module model. A plugin author imports exactly one module and never touches app internals (they are lint-fenced out of a bundled plugin, and fail to resolve in a disk plugin). Capability comes in tiers:
 
--   **`host.state.*`** — readonly views over the app's live state (nanostore atoms): active session, per-session turn-busy, cwd, gateway socket status, model, profile, viewport. `gateway` is the WebSocket, not turn-busy.
+-   **`host.state.*`** — readonly views over the app's live state (nanostore atoms): active session, per-session turn-busy, cwd, gateway socket status, model, agent, viewport. `gateway` is the WebSocket, not turn-busy.
 -   **`host.*` actions** — curated safe verbs: toast, navigate, tail logs, restart the gateway, subscribe to the gateway event stream.
 -   **`ctx.preview`** — run JavaScript in the focused session's preview Browser page. Closed by default: the plugin declares `capabilities: ['preview.executeJavaScript']` and the user allows it per page origin ([Preview page scripts](#preview-page-scripts)).
 -   **`host.request`** — the gateway JSON-RPC door: sessions, config, skills, cron — everything the app itself calls.
--   **`captureGatewayFileDownload()`** — capture a gateway file-save action immediately before starting a REST read, and retain it alongside the returned data. The action `(storedPath, suggestedName) => Promise<void>` keeps that read's connection/profile scope even if the user switches hosts before clicking. Invoke only on an explicit user download gesture, using the backend's persisted file path, never a guessed workspace path. Electron handles authenticated streaming, the native save dialog, and older-gateway fallback; plugins never receive credentials or open remote paths with `file://`. The host shows the same "Saved" / "Download failed" toasts as the Files panel and stays quiet on cancel; the promise settles when the save does and never rejects.
+-   **`captureGatewayFileDownload()`** — capture a gateway file-save action immediately before starting a REST read, and retain it alongside the returned data. The action `(storedPath, suggestedName) => Promise<void>` keeps that read's connection/agent scope even if the user switches hosts before clicking. Invoke only on an explicit user download gesture, using the backend's persisted file path, never a guessed workspace path. Electron handles authenticated streaming, the native save dialog, and older-gateway fallback; plugins never receive credentials or open remote paths with `file://`. The host shows the same "Saved" / "Download failed" toasts as the Files panel and stays quiet on cancel; the promise settles when the save does and never rejects.
 -   **`ctx.rest` / `ctx.socket`** — your plugin's own backend namespace (`/api/plugins/<id>`) if you ship a `plugin_api.py`.
 -   **`ui.*`** — the design language: the app's real components, theme variables, icons, and formatters, so your UI matches the app pixel-for-pixel.
 
-## Two delivery modes
+## [Two delivery modes](#two-delivery-modes)Copy Anchor Link
 
 Mode
 
@@ -58,9 +60,108 @@ the app's own Vite build
 
 All three take the same `HermesPlugin` contract, appear in **Capabilities → Plugins**, and enable/disable live. A unified package is just the disk door scanning inside your agent plugin's folder — see [One package, both SDKs](#one-package-both-sdks). Everything on this page is written against the disk door (what you and the agent write); [Bundled plugins](#bundled-plugins) notes the two differences. Radio ships as a bundled SDK-only plugin, off by default. Enable it in **Capabilities → Plugins** for free live streams, station search, and status-bar playback controls with an audio-reactive waveform. It uses the existing plugin toggle and contributes nothing while disabled. Reference demos live in the companion [`hermes-example-plugins`](https://github.com/NousResearch/hermes-example-plugins) repo.
 
-## Quick start — your first plugin
+## [Two shells — classic and the redesign](#two-shells)Copy Anchor Link
 
-Create `$HERMES_HOME/desktop-plugins/hello/plugin.js` (that's `~/.hermes/...` by default). Desktop plugins are app-level — one root for every profile, gateway, or remote machine the window connects to. The folder name must equal the plugin `id`.
+The app renders one of two shells. The **redesign** is the default; **Settings → Appearance → Redesigned interface** switches a window back to **classic**, which reads exactly as it did before the redesign. Each also has a **Simple** and an **Advanced** interface mode. A plugin never branches on any of this: every contribution area below renders in both shells, and core decides where. What moves is the place it lands:
+
+Area
+
+Classic
+
+Redesign
+
+`panes`
+
+The pane tree: a pane stacks with its `placement` role's zone (left beside Sessions, right in the right column, bottom under the chat) or docks where `dock` says.
+
+The same pane tree and placement rules.
+
+`panes` with `collapsible: true`
+
+Leave the grid below 640px and reveal as an edge overlay.
+
+Leave the grid below 1024px and open as a sheet past the rail; a plugin pane's sheet keeps the `width` it declared (up to the room a sheet may take).
+
+`routes`
+
+A full page in the workspace pane.
+
+A page painted over the kept chat (the chat stays mounted underneath).
+
+Page sizing
+
+The page gets a block box with a definite height.
+
+The same. Size your root with `h-full`; a `flex-1 min-h-0` root collapses to its content in both shells.
+
+`sidebar.nav`
+
+A nav row in the sidebar.
+
+A button on the 60px global rail: your `codicon`, your `label` as its tooltip, lit on your route and its sub-routes; right-click opens your Settings ▸ Plugins page.
+
+`sidebarNav.prefs`
+
+Hide/order the nav rows.
+
+The same ids on the rail (`capabilities`, `artifacts`, `cron`, plugin pages). Chats and Agents lead and Settings stays at the foot; `new-session` and `messaging` have no rail button.
+
+`sessionRow.leading` / `.trailing`
+
+After the row's status dot / before its actions.
+
+Inside the row's one button: before the title / before the age. [Keep them decorations](#session-rows--decorations--the-session-list-api).
+
+`sidebar.profileGroup.header`
+
+Top of an expanded profile group (Sessions grouped by profile).
+
+Under each expanded agent's heading in the Agents section; `route.connectionId` is that agent's machine.
+
+`titleBar.left` / `.center` / `.right`, `titleBar.tools.*`
+
+The titlebar's clusters; unmounted while an overlay page (Settings, Agents, …) is open.
+
+The band's clusters; kept mounted (hidden) while Agents, Routines or Settings is open, since those are everyday destinations.
+
+`workspace.pageHeader`
+
+The workspace page header.
+
+The same.
+
+`statusBar.left` / `.right`
+
+The status bar (Advanced; Simple shows the bar only when it carries something that must stay reachable).
+
+**Currently limited**: no status bar. Items are listed in the rail's **System** popover, under its collapsed System disclosure, in Advanced mode only.
+
+`themes`
+
+Listed and painted.
+
+Listed; the redesign paints its own layout tokens over a theme, and **theme CSS written against classic markup is currently limited** there.
+
+Composer areas, `modelMenu.row`, `palette`, `keybinds`, `chat.empty`, `transcript.*`, `kanban.card.badges`, `appearance.extra`, Settings ▸ Plugins pages, `layouts`, `host.openWorkspace`
+
+Their surface.
+
+The same surface in the redesign's frame.
+
+Contracts that do not change with the shell:
+
+-   `host.state.viewport.narrow` is true below 640px in both.
+-   `ctx.runAction` runs the same handlers; an action with nothing to act on in this shell (the status-bar toggle in the redesign) answers `{ ok: false, reason: 'unavailable' }`.
+-   **Hermes Market → Plugins** (redesign; e.g., **Agents** for the Agents plugin) / **Capabilities → Plugins** (classic; **Bots** for the same plugin): one switch turns a package on or off whole — its desktop half and its agent half for the selected agent (and Kanban's agent tools with its panel). In the redesign an agent's own settings page can switch the agent half for that agent alone.
+-   Your plugin's own strings can carry a [redesign wording layer](#plugin-strings).
+
+To make a plugin page read as the redesign, open **Design system** from ⌘K (the `/design-system` route, redesign only): it lists every redesign token with its value in the current theme and renders the shared primitives in their variants, both from the app's own source. The page's path is a built-in route, so a `routes` contribution cannot claim it.
+
+## [Quick start — your first plugin](#quick-start--your-first-plugin)Copy Anchor Link
+
+Create `$HERMES_HOME/desktop-plugins/hello/plugin.js` (that's `~/.hermes/...` by default). Desktop plugins are app-level — one root for every agent, local or remote machine the window connects to. The folder name must equal the plugin `id`.
+
+Copy Text
 
 ```
 // ~/.hermes/desktop-plugins/hello/plugin.js
@@ -118,9 +219,11 @@ No JSX, no build
 
 The disk file is loaded **uncompiled**, so JSX syntax will not parse. Write UI with `jsx()` / `jsxs()` calls from `react/jsx-runtime` (or `React.createElement`). The only importable specifiers are `@hermes/plugin-sdk`, `react`, and `react/jsx-runtime` — everything else fails to resolve, on purpose.
 
-## The plugin contract
+## [The plugin contract](#the-plugin-contract)Copy Anchor Link
 
 A plugin default-exports a `HermesPlugin`:
+
+Copy Text
 
 ```
 interface HermesPlugin {
@@ -142,6 +245,8 @@ interface HermesPlugin {
 
 `register` receives a **scoped** `PluginContext`. It never touches the registry directly — the context auto-tags provenance (`source: 'plugin:<id>'`) and namespaces every contribution id (`<id>:<localId>`), so two plugins can never collide.
 
+Copy Text
+
 ```
 interface PluginContext {
   /** Resolved source tag, e.g. `'plugin:hello'`. */
@@ -158,6 +263,8 @@ interface PluginContext {
   socket: (path: string, onMessage: (data: unknown) => void) => () => void
   /** Gateway event stream by type (`'*'` = all). Tracked: removed on unload/reload/disable. */
   onEvent: (type: string, listener: (event: GatewayEvent) => void) => () => void
+  /** Answer your own Python half's `ctx.request_client(...)` (see "Answering your Python half"). */
+  onRequest: (name: string, handler: (request: PluginRequest) => unknown) => () => void
   /** Any other cleanup to run on unload/reload/disable (store subscriptions, injected DOM). */
   onDispose: (fn: () => void) => void
   /** Scoped timers and DOM listeners — cleared with the plugin. Each returns a disposer. */
@@ -178,6 +285,8 @@ interface PluginContext {
 
 A **contribution** is the one primitive every surface shares:
 
+Copy Text
+
 ```
 interface Contribution {
   id: string          // you write the local id; the host namespaces it
@@ -193,7 +302,7 @@ interface Contribution {
 
 You provide `render`, `data`, or both, depending on the area.
 
-## Contribution areas — the cookbook
+## [Contribution areas — the cookbook](#contribution-areas--the-cookbook)Copy Anchor Link
 
 Import the area constants from the SDK; each area has its own `data` payload.
 
@@ -293,9 +402,11 @@ Plugin settings page
 
 Use `ctx.registerSettingsPage({ id, title, render, icon?, order?, children? })` — your own entry (with sub-pages) under Settings → Plugins
 
-### Panes
+### [Panes](#panes)Copy Anchor Link
 
 A pane is a tile in the layout tree. `placement` is the semantic role — the pane stacks (as tabs) with existing panes of that role; the user can drag it anywhere afterward.
+
+Copy Text
 
 ```
 ctx.register({
@@ -308,6 +419,8 @@ ctx.register({
 ```
 
 `placement` is `'main' | 'left' | 'right' | 'top' | 'bottom'`. To land on a specific **edge** instead of stacking, add a `dock` gesture — the same thing as dragging onto a pane's drop chip:
+
+Copy Text
 
 ```
 // Below the conversation, 200px tall.
@@ -322,9 +435,11 @@ data: {
 
 Closing the only pane contributed by a plugin disables that plugin, which can be re-enabled from **Capabilities → Plugins**. When a plugin contributes multiple panes, closing one dismisses only that pane and leaves the plugin's other panes, commands, and middleware active. **Reset layout** restores dismissed contributed panes.
 
-### Pages and sidebar nav
+### [Pages and sidebar nav](#pages-and-sidebar-nav)Copy Anchor Link
 
 A route mounts a full page in the workspace pane, like any built-in view. Pair it with a sidebar nav row (and/or a palette command) to make it reachable.
+
+Copy Text
 
 ```
 import { ROUTES_AREA, SIDEBAR_NAV_AREA } from '@hermes/plugin-sdk'
@@ -346,9 +461,11 @@ ctx.registerMany([
 
 `codicon` is a [VS Code codicon](https://microsoft.github.io/vscode-codicons/dist/codicon.html) id. Navigate to a route from anywhere with `host.navigate('/my-page')`.
 
-### Status bar and title bar
+### [Status bar and title bar](#status-bar-and-title-bar)Copy Anchor Link
 
 Status-bar items render into the left or right cluster of the bottom bar. Simplest is a `render` function; for a plain button use `data` as a `StatusbarItem` (`{ id, label?, icon?, detail?, variant?, menuItems?, … }`).
+
+Copy Text
 
 ```
 import { STATUSBAR_AREAS, TITLEBAR_AREAS } from '@hermes/plugin-sdk'
@@ -367,7 +484,9 @@ Title-bar slots are **permanent mount points**: a component you register there s
 
 Controls that belong to ONE page (the Kanban board switcher) go in `WORKSPACE_PAGE_HEADER_AREA` instead: it renders in the workspace panel's tab-header row while that page is on screen and is empty otherwise. Wrap the control in `<WorkspacePageHeaderControl>` (below) inside your page's own header row. In the workspace pane it projects into the page header; when the page is opened in a split route tile, which has no page header, it renders inline where you placed it. A raw `<Contribute area={WORKSPACE_PAGE_HEADER_AREA}>` only shows up in the workspace pane.
 
-### Palette commands and keybinds
+### [Palette commands and keybinds](#palette-commands-and-keybinds)Copy Anchor Link
+
+Copy Text
 
 ```
 import { PALETTE_AREA, KEYBINDS_AREA } from '@hermes/plugin-sdk'
@@ -401,9 +520,11 @@ Keybinds are user-rebindable in settings; `defaults` is just the initial binding
 
 To trigger one of the app's **own** actions (toggle the browser panel, open Settings, focus the composer), never dispatch a synthetic `KeyboardEvent` for its shortcut — the user may have rebound it. Call [`ctx.runAction(id)`](#run-app-actions) instead.
 
-### Themes
+### [Themes](#themes)Copy Anchor Link
 
 A theme contribution ships a full `DesktopTheme` as its `data` (name, label, colors, …). It appears in the theme picker like a built-in.
+
+Copy Text
 
 ```
 import { THEMES_AREA } from '@hermes/plugin-sdk'
@@ -412,6 +533,8 @@ ctx.register({ id: 'noir', area: THEMES_AREA, data: myDesktopTheme })
 ```
 
 Registering a theme lists it; it does not select it. `useTheme()` reads the painted appearance (`theme`, `themeName`, `availableThemes`, `resolvedMode`) and changes it (`setTheme`, `setMode`, `previewTheme`) from a component:
+
+Copy Text
 
 ```
 import { Button, useTheme } from '@hermes/plugin-sdk'
@@ -429,6 +552,8 @@ function ThemePicker() {
 
 A switch driven by something other than a render — a gateway connecting, a socket event, any `host.onEvent` callback — has no component to hang the hook on. Use `requestTheme(name)` there. An unresolvable name is refused rather than coerced to the default skin, so the return value doubles as the availability check and a wrong name can never silently reset someone's appearance:
 
+Copy Text
+
 ```
 import { host, requestTheme } from '@hermes/plugin-sdk'
 
@@ -439,11 +564,13 @@ host.onEvent('gateway.ready', () => {
 })
 ```
 
-Both doors persist per profile, so a plugin-driven switch sticks exactly like a manual pick. To tint the _active_ theme rather than replace it, use `setAccentOverride(hex)` and clear it in `ctx.onDispose` — the official [Accent Picker](https://github.com/NousResearch/hermes-official-plugins/tree/main/accent-picker) plugin is the worked example (it is also a complete, installable disk plugin).
+Both doors persist per agent, so a plugin-driven switch sticks exactly like a manual pick. To tint the _active_ theme rather than replace it, use `setAccentOverride(hex)` and clear it in `ctx.onDispose` — the official [Accent Picker](https://github.com/NousResearch/hermes-official-plugins/tree/main/accent-picker) plugin is the worked example (it is also a complete, installable disk plugin).
 
-#### Styling the chat switch — `data-session-switching`
+#### [Styling the chat switch — `data-session-switching`](#styling-the-chat-switch--data-session-switching)Copy Anchor Link
 
 Opening a chat places its transcript in steps: the session loads, the rows land, then the restored scroll position settles a few frames later. A theme that wants that hidden (or faded) targets one documented attribute instead of watching the route or the DOM: core sets `data-session-switching="true"` on the chat surface root (`[data-chat-surface]`) from the frame the switch starts until the new transcript's rows are on screen and its scroll position has settled, then removes it.
+
+Copy Text
 
 ```
 /* Hide the transcript while it is being placed, fade it in when it lands. */
@@ -462,13 +589,15 @@ Opening a chat places its transcript in steps: the session loads, the rows land,
 
 This replaces the t3-code-theme `installSwitchFade` pattern (a focus-store listener plus a `requestAnimationFrame` loop that polled the transcript's rows and scroll position, then toggled its own root attribute): the CSS above is the whole migration.
 
-### Composer extensions
+### [Composer extensions](#composer-extensions)Copy Anchor Link
 
 `COMPOSER_AREAS` (`top`, `bottom`, `underside`, `leading`, `actions`, `attachments`, `middleware`, `contextMenu`) let a plugin add controls around the message composer, provide an attachment source, or transform a draft before it is sent (`ComposerMiddleware` with a `handler(draft) => draft | null`). `top` is a banner strip above the input and `bottom` a row below the input grid, both inside the composer chrome; `underside` is the floating strip BELOW the whole composer with no chrome of its own — the seat for a suggestion pill or a status hint that should sit outside the input frame (the next-prompt plugin renders its "next prompt" pill there).
 
-### Composer context menu — rows on a right-click in the input
+### [Composer context menu — rows on a right-click in the input](#composer-context-menu)Copy Anchor Link
 
 `COMPOSER_AREAS.contextMenu` adds rows to the menu the app opens when the user right-clicks **the composer** (the main input or the message-edit composer). A contribution is data: an `items(context)` function the app calls once per right-click. The app renders the rows with its own menu items, so they focus, style and keyboard-navigate like the built-in ones; a plugin never touches the menu's DOM.
+
+Copy Text
 
 ```
 import { COMPOSER_AREAS, host } from '@hermes/plugin-sdk'
@@ -494,6 +623,8 @@ ctx.register({
 })
 ```
 
+Copy Text
+
 ```
 interface ComposerContextMenuContext {
   word: string | null // the word under the caret (or at the selection's start)
@@ -515,7 +646,9 @@ interface ComposerContextMenuAction extends ComposerContextMenuContext {
 
 **Arbitration.** Each plugin gets its own section, placed after the app's own spell-check rows and before Cut / Copy / Paste. Plugins are ordered by plugin id (code-point order, then contribution id); load order and `order` play no part. A plugin shows at most **six rows** across all its contributions; extra rows are dropped. A provider that throws, returns a non-array, or a row without a string label or an `onSelect` function contributes nothing and leaves every other row standing; a throwing `onSelect` is logged, not raised. Rows registered through `ctx.register` disappear when the plugin unloads or is disabled — including from a menu that is open at the time.
 
-#### Spell-check dictionary — `host.spellcheck`
+#### [Spell-check dictionary — `host.spellcheck`](#spell-check-dictionary--hostspellcheck)Copy Anchor Link
+
+Copy Text
 
 ```
 host.spellcheck.addWord(word: string): Promise<boolean>
@@ -524,9 +657,11 @@ host.spellcheck.removeWord(word: string): Promise<boolean>
 
 Adds or removes one word in the app's Chromium spell-check dictionary, so the red underline clears (or returns) everywhere in the app. The main process takes only one bounded word: letters, combining marks, digits and inner `'` / `-`, at least one letter, at most 64 characters. Anything else resolves `false` without touching the dictionary; so does an older desktop shell. There is no way to list or read the dictionary.
 
-### Composer draft API — read and write the live input
+### [Composer draft API — read and write the live input](#composer-draft-api--read-and-write-the-live-input)Copy Anchor Link
 
 For everything the composer areas can't do — put text INTO the input, replace what's there, read the current draft, or send it — use `host.composer`. This is the supported door; reaching for the ProseMirror DOM, `[data-composer-target]` lookups, or synthetic `InputEvent`s is out of the plugin surface (catalog rule 8) and breaks the moment the app's markup moves. Addressing: `null` = the composer the user is typing in; a session id (stored or runtime) = that session's composer, in the primary pane or a tile; `'new'` = the fresh draft that has no session id yet.
+
+Copy Text
 
 ```
 import { host } from '@hermes/plugin-sdk'
@@ -556,6 +691,8 @@ const sent = host.composer.submit('sess-1', 'ship it')
 // plugin popover closes or from a "go to input" keybind.
 host.composer.focus(null)
 ```
+
+Copy Text
 
 ```
 host.composer: {
@@ -623,9 +760,41 @@ browser-toggle
 
 `sessionId` in the table is the id the plugin's UI is bound to; for a composer slot render it is `host.state.focusedSessionId.get()`.
 
-### Session rows — decorations + the session list API
+**A surface of your own that takes typing.** A plugin pane with its own input (the group rooms are one) holds the app's active-composer key while the user works in it. Requests aimed at "the active composer" then reach that input instead of the chat beside it in a split: Escape-to-stop, type-to-focus, the focus and dictation keys, `host.composer` verbs addressed to `null`, and unfocused image pastes.
+
+Copy Text
+
+```
+import { DictationStrip, useActiveComposerClaim, useSurfaceDictation } from '@hermes/plugin-sdk'
+
+// owner: the connection and profile your surface belongs to (recording, STT settings, transcription)
+const dictation = useSurfaceDictation({ focusInput, onTranscript: text => append(text), owner })
+
+const { holds } = useActiveComposerClaim(surfaceRef, {
+  target: 'my-plugin:room-1',
+  focus: typeChar => { input.focus(); if (typeChar) append(typeChar) },
+  insert: (text, mode) => { append(text); return true },
+  draft: { read: () => draft, write: text => { setDraft(text); return true } },
+  dictate: dictation.dictate,
+  escape: true, // your own Escape handler stops or dismisses
+  available: feature => !locked // withdraw a feature for a moment
+})
+
+{dictation.status !== 'idle' && (
+  <DictationStrip activity={dictation.activity} cancel={dictation.cancel}
+    onStop={dictation.dictate} onStopAndSend={dictation.stopAndSend} />
+)}
+```
+
+A click or focus inside `surfaceRef` claims the key, and one anywhere else hands it back. A dialog, menu, popover or the command palette opened over the surface does not count as leaving it. It also lapses while the element is unmounted or in a hidden pane. Each handler you pass is a feature the key covers. A feature you leave out, or that `available` withdraws, goes on to the chat that held the key before the claim, so nothing aimed at the active composer lands nowhere. Voice conversations, submits, ref chips, the model menu, screenshots, approval keys and the HUD always go to that chat. `holds()` tells whether the user's last click or focus was inside the surface. Work that settles later, such as a transcript, should move focus back only while it holds. `useSurfaceDictation` runs the composer's own recorder and transcription. Without `onTranscriptAndSend`, the strip's ↑ lands the words through `onTranscript`. Render `DictationStrip` whenever its `status` is not `idle` so the open mic stays visible.
+
+For your own key handlers, `OVERLAY_SURFACE_SELECTOR` is the selector the app uses to stand down while a dialog, menu, listbox or popper layer is open, `isEditableTarget` tells a text field from other targets, and `isImeComposing` flags a key that belongs to an IME composition.
+
+### [Session rows — decorations + the session list API](#session-rows--decorations--the-session-list-api)Copy Anchor Link
 
 `SESSION_ROW_AREAS` (`leading`, `trailing`) let a plugin decorate sidebar session rows. Register a `data` contribution whose `render({ sessionId })` returns a small element (a badge, a swatch, a tag) or `null` for rows you don't own — registering costs nothing on every other row:
+
+Copy Text
 
 ```
 import { SESSION_ROW_AREAS, type SessionRowSlotContribution } from '@hermes/plugin-sdk'
@@ -639,7 +808,11 @@ ctx.register({
 })
 ```
 
+Both shells render the slots. Classic puts `leading` right after the row's status dot and `trailing` before its hover actions. The redesigned sidebar's row is one button: `leading` sits before the title (after the pinned row's dot), `trailing` after the title and before the age, both inside that button and on its hover and selected ramp. Keep a decoration a decoration there: a nested control is not a separate tab stop, so anything clickable must `stopPropagation()` (or the click opens the chat) and should have another way in. A slot that renders `null` takes no room — rows a plugin declines keep their exact geometry.
+
 Pair it with the session list API, which writes the same stores the app's own controls write (so a plugin action and a hand click can never disagree):
+
+Copy Text
 
 ```
 host.sessions.pin(storedSessionId: string, pinned?: boolean, index?: number): void
@@ -661,7 +834,9 @@ Migration for the held catalog plugins:
 
 `COMPOSER_AREAS.modelPill` overrides the model pill's **label** — a provider (`{ label: (ctx: ComposerModelPillContext) => string | null }`) receives `{ model, reasoningEffort, compact }` and returns the text to show, or `null` to let the next provider (then the core label) win. The pill keeps its chrome, pin dot, and menu; only the label changes — the sanctioned replacement for the MutationObserver text-rewriting plugins do today.
 
-#### Model pill label providers
+#### [Model pill label providers](#model-pill-label-providers)Copy Anchor Link
+
+Copy Text
 
 ```
 import { COMPOSER_AREAS, type ComposerModelPillContext, type ComposerModelPillProvider } from '@hermes/plugin-sdk'
@@ -688,6 +863,8 @@ ctx.register({
 
 **Migrating compact-reasoning-label.** The plugin used to find the pill via `[data-slot="composer-root"] button span.truncate`, regex-strip a trailing effort word from `span.textContent`, and re-run that sweep from a body-wide `MutationObserver` plus a 1 s `setInterval`. On current builds the core label no longer contains the effort word (the level has its own `ReasoningPill`), so the strip is a no-op; the sanctioned shape is to compute the label from the context instead of editing rendered text:
 
+Copy Text
+
 ```
 register(ctx) {
   ctx.register({
@@ -703,9 +880,11 @@ register(ctx) {
 
 The reasoning-pill visibility CSS the plugin also injected has no hook; it is only needed if the app ever hides that label at narrow widths.
 
-#### Model menu row decorations
+#### [Model menu row decorations](#model-menu-row-decorations)Copy Anchor Link
 
 `MODEL_MENU_ROW_AREA` puts a per-model mark inside the native model menu — the one the composer's pill opens, and every other surface that renders `ModelCatalogMenu`. A contribution supplies `decorate(row)`; core paints what it returns in two fixed slots of the row: a **leading icon** before the model name and a **trailing badge** after core's own chips. The row's markup, name, star, submenu and click stay core's.
+
+Copy Text
 
 ```
 import { MODEL_MENU_ROW_AREA, type ModelMenuRowContribution } from '@hermes/plugin-sdk'
@@ -738,9 +917,11 @@ ctx.register({
 
 **Migrating t3-code-theme.** Its provider marks were painted into the open menu by a `MutationObserver` that located the rows in the menu's DOM and wrote mask images onto them. The same marks come from `decorate({ provider })` returning `{ icon: <img alt="" src={providerSvgDataUrl(provider)} /> }` — no DOM reads, and the row keeps working when the menu's markup changes.
 
-#### Kanban card badges
+#### [Kanban card badges](#kanban-card-badges)Copy Anchor Link
 
 `KANBAN_CARD_AREAS.badges` puts small text labels on Kanban card tiles: a tenant, a CI state, an estimate. A contribution supplies `decorate(card)`; the board paints what it returns as chips in a fixed row above the card's title. The card's markup, layout, drag and drop, click and context menu stay the board's, and the row takes no space on cards no plugin has a badge for.
+
+Copy Text
 
 ```
 import {
@@ -793,9 +974,11 @@ ctx.register({
 
 **Migrating a DOM-decorating plugin** (kanban-tenant-labels): delete the route poll, the `MutationObserver`, the tile matching, the inserted `<span>` and the reads of the Kanban plugin's query cache. The whole decoration becomes the `ctx.register` call above. Its collision-free assignment runs on `board.tenants` instead of the query-cache snapshot, and its color pins map to `KANBAN_CARD_BADGE_HUES` (its twelve hues are the same `hsl(n×30 68% 58%)` set, in the same order).
 
-### Appearance settings
+### [Appearance settings](#appearance-settings)Copy Anchor Link
 
 `APPEARANCE_AREAS.extra` renders contributions at the end of **Settings → Appearance**, after the built-in sections. It is the seam for a plugin that used to inject nodes into that page or drive its widgets through React internals.
+
+Copy Text
 
 ```
 APPEARANCE_AREAS = { extra: 'appearance.extra' } as const
@@ -811,16 +994,18 @@ _Arbitration:_ every registration mounts, in registry order, each inside its own
 
 _Teardown:_ the registration is owned by the plugin loader; disabling or reloading the plugin disposes it and the card disappears on the next render. Nothing persists app-side, so there is nothing to clean up in `ctx.onDispose`.
 
-For colour picking use the app's own swatch grid — `ColorSwatches` (already an SDK export) renders exactly what the profile rail and project dialog render, with your own `onChange`; feed it `PROFILE_SWATCHES` and pair it with `host.sessions.setColor(id, color)` for session colours.
+For colour picking use the app's own swatch grid — `ColorSwatches` (already an SDK export) renders exactly what the agent rail and project dialog render, with your own `onChange`; feed it `PROFILE_SWATCHES` and pair it with `host.sessions.setColor(id, color)` for session colours.
 
 Migrations for the plugins that motivated this slot:
 
 -   **better-session-appearance** — replace the fiber walk that harvests the Appearance submenu's `{ onChange, swatches }` and the `clearBtn.after(...)` / `host.appendChild(panel)` injection into the app dropdown with one `ctx.register({ area: APPEARANCE_AREAS.extra, id: 'rules', render })` whose card renders `<ColorSwatches swatches={PROFILE_SWATCHES} value onChange />` plus its bold/glyph/auto-rule controls; drop the `data-better-session-appearance` attribute writes and the dropdown `max-height` overrides.
 -   **hermes-appearance-hub** — mount its paper-texture / font / intro-copy controls as an `APPEARANCE_AREAS.extra` card instead of a status-bar menu that reaches into Settings; the settings _values_ still go through `host.settings` (allowlisted keys) and `THEMES_AREA`.
 
-### Plugin settings pages (Settings → Plugins)
+### [Plugin settings pages (Settings → Plugins)](#plugin-settings-pages)Copy Anchor Link
 
 **Settings → Plugins** is the one home for plugin preferences, laid out like WoW's AddOns options: every plugin with settings gets its own entry in the Settings rail, and selecting it folds out that plugin's sub-pages. Don't build a preferences dialog, pane, or sidebar row for settings. Register a page:
+
+Copy Text
 
 ```
 ctx.registerSettingsPage?.({
@@ -840,13 +1025,15 @@ ctx.registerSettingsPage?.({
 -   Build the page from the settings primitives (`ToggleRow`, `ListRow`, `SegmentedControl`, `Select*`) and persist with `ctx.storage` so it looks like core Settings. Each page renders inside its own error boundary.
 -   `registerSettingsPage` is new; the `?.` keeps the plugin loading on older hosts. On those hosts, `ctx.register({ area: SETTINGS_PLUGINS_AREA, id, title, render, data: { icon, children } })` is the same thing spelled out.
 -   Deep link: `host.navigate(pluginSettingsHref('<your-plugin-id>', 'units'))` (`/settings?tab=plugins&plugin=<id>&ppage=<sub-page>`). Sub-page ids are yours: none is reserved.
--   **Agent plugins get a page automatically.** A `config_schema` in `plugin.yaml` renders as a form under Settings → Plugins, saved through `plugins.manage settings` for the profile the Settings scope selector targets (`/settings?tab=plugins&agent=<key>`). The gear on the plugin's Capabilities → Plugins row opens that page for the profile Capabilities has selected. In a unified package (agent half plus `desktop/plugin.js`), when the desktop half also registers a page, the schema form shows up as that entry's **Agent settings** sub-page, so the package has one entry.
+-   **Agent plugins get a page automatically.** A `config_schema` in `plugin.yaml` renders as a form under Settings → Plugins, saved through `plugins.manage settings` for the agent the Settings scope selector targets (`/settings?tab=plugins&agent=<key>`). The gear on the plugin's Capabilities → Plugins row opens that page for the agent Capabilities has selected. In a unified package (agent half plus `desktop/plugin.js`), when the desktop half also registers a page, the schema form shows up as that entry's **Agent settings** sub-page, so the package has one entry.
 
 `src/plugins/hello-runtime/plugin.runtime.js` is a complete runtime example: one page and two sub-pages, backed by `ctx.storage`.
 
-### Embedding external content
+### [Embedding external content](#embedding-external-content)Copy Anchor Link
 
 Use the SDK's `<SandboxedFrame src title />` for any external web content (reader views, dashboards, docs). It renders a sandboxed iframe with the app's guest-content posture: opaque origin, `allow-scripts` by default, `no-referrer`, lazy loading. Never mount a raw Electron `<webview>`: it lands on the app's `persist:` preview partition, sharing the app's cookies and storage.
+
+Copy Text
 
 ```
 interface SandboxedFrameProps {
@@ -867,11 +1054,15 @@ _Webapp (browser tab):_ the page's Content-Security-Policy would also bind a `da
 
 _Teardown:_ it is a plain React element — unmounting your pane/page removes the frame and its realm; nothing is registered app-side for it (the Webapp routes guest shells through one shared listener that holds frames only weakly).
 
+_Web apps that need their own origin — `siteOrigin`._ Some hosted web apps (editors, whiteboards) read their own `localStorage`/IndexedDB on boot and crash in an opaque origin. `<SandboxedFrame src="https://app.example.com" siteOrigin />` lets an **`https:` page on another origin than the app's** keep that origin: the frame gets `allow-same-origin` added to its tokens. That pair is only an escape when the frame is same-origin with its parent; a cross-origin site still reaches nothing of the app's (the isolation every ordinary cross-origin iframe has), while popups, top navigation and modals stay shut. The site gets its own cookies and storage, partitioned under the app by the browser. `siteOrigin` is ignored for `data:`, `http:` and an `src` on the app's own origin. The check is made on `src`: a site that later navigates its frame onto the app's origin is blanked when that page loads, but scripts on it can run before then, so give `siteOrigin` only to a site you trust as much as your plugin. Older hosts ignore the prop; check `typeof sdk.frameSandboxFor === 'function'` when your embed cannot run without it.
+
 Migration for **rss-reader** (#115972): replace the stubbed `/preview` → 501 → `host.openWorkspace('rss-browser')` → empty `RssBrowserFrame` → `ctx.os.openExternal` chain with `<SandboxedFrame src={article.url} title={article.title} />` inside the workspace page; drop the leftover `.rss-browser-frame-host webview` CSS.
 
-### Transcript directives — inline components the model addresses
+### [Transcript directives — inline components the model addresses](#transcript-directives--inline-components-the-model-addresses)Copy Anchor Link
 
 `TRANSCRIPT_DIRECTIVE_AREA` makes the transcript itself a contribution area. Register a named directive and the agent can render your component inline in an assistant message by emitting a paragraph of the form `::name{key="value"}`:
+
+Copy Text
 
 ```
 import { TRANSCRIPT_DIRECTIVE_AREA } from '@hermes/plugin-sdk'
@@ -887,6 +1078,8 @@ ctx.register({
 ```
 
 `render` receives `{ attrs, source, streaming, sessionId }`. `sessionId` names the chat whose transcript shows the card (its stored id, else its runtime id; `null` while that chat has no session yet). Pass it to the `host.composer` verbs so a card action lands in **that** chat, even when another chat open side by side holds the active composer:
+
+Copy Text
 
 ```
 function TaskCard({ taskId, sessionId }) {
@@ -910,13 +1103,15 @@ Rules the host enforces so the surface stays safe:
 -   Renders are wrapped in the contribution error boundary: a throw degrades to an inline error chip, never a dead message.
 -   First registration wins on a name collision; namespace adventurous names with your slug (`myplugin-board`, not `board`).
 
-Core ships one directive as the reference consumer: `::preview{file="…"}` renders the workspace HTML file **live inside the message** — a sandboxed `srcdoc` iframe with an opaque origin (scripts run and the widget is fully interactive; no reach into the app, its storage, or the bridge). The frame spans the message column up to 960px and follows it on resize, its height follows the content live, and a theme prelude hands the document the app's resolved tokens (`--foreground`, `--muted-foreground`, `--accent`, `--border`, `--card`), the app font, and a transparent background — so widget-shaped HTML reads as native while a full page keeps its own design. Non-HTML targets and remote gateways fall back to the classic preview card. Tell the agent about your directive in a skill (that's how it learns to emit it).
+Core ships one directive as the reference consumer: `::preview{file="…"}` renders the workspace HTML file **live inside the message** — a sandboxed `srcdoc` iframe with an opaque origin (scripts run and the widget is fully interactive; no reach into the app, its storage, or the bridge). The frame spans the message column up to 960px and follows it on resize, its height follows the content live, and a theme prelude hands the document the app's resolved tokens (`--foreground`, `--muted-foreground`, `--accent`, `--border`, `--card`), the app font, and a transparent background — so widget-shaped HTML reads as native while a full page keeps its own design. Non-HTML targets and remote machines fall back to the classic preview card. Tell the agent about your directive in a skill (that's how it learns to emit it).
 
 Previewed widgets can also **talk back**. Inside the frame, `window.hermes.send('get-price eth')` (or a declarative `<button data-hermes-send="get-price eth">` — no script needed) hands that prompt to the agent as a user turn, off-screen: no bubble takes up the transcript, the widget updating is the visible response. The turn is still real — it wakes the agent, rides the composer's steer/queue rules, and persists (typed `hidden`) so resume and the session DB keep the full record. Prompts are trimmed, capped at 500 chars (`window.hermes.maxLength`), and throttled to one per second per frame. Nothing is truncated or dropped silently: `send()` returns a Promise that resolves `{ ok: true }` once the prompt reaches the chat's composer, or `{ ok: false, error }` where `error` is `too_long` (with `maxLength`), `throttled` (with `retryAfterMs`), `invalid`, or `undelivered` (no visible composer took it). Check it before showing a widget as saved.
 
-### Tool media renderers — draw the files your own tools produce
+### [Tool media renderers — draw the files your own tools produce](#tool-media-renderers)Copy Anchor Link
 
 A unified package (agent tools + a desktop half) can decide how Desktop shows the media **its own tools** produce. When an assistant reply delivers a file with a `MEDIA:` line, Desktop looks for the tool call whose result first named the path, earlier in the transcript. If the plugin that owns that tool registered a renderer for the tool's name, your component replaces the built-in player:
+
+Copy Text
 
 ```
 import * as sdk from '@hermes/plugin-sdk'
@@ -986,7 +1181,7 @@ The built-in player for this file. Return it (or `null`) for anything you don't 
 
 What the host guarantees:
 
--   **Ownership is provenance, never file type.** A claim counts only for tools your package's own code registered: native tools from `ctx.register_tool` in the same package's `plugin.yaml` plugin, or the tools of the MCP servers your portable package declares (a trailing `*` matches by prefix, e.g. `mcp__meshy__*`). The backend reports the exact tool names per package (`plugins.manage list` → `tools`, from the chat's own backend and profile), so a claim on a core tool (`text_to_speech`), another plugin's tool, or from a standalone desktop plugin with no agent half is refused with a console warning.
+-   **Ownership is provenance, never file type.** A claim counts only for tools your package's own code registered: native tools from `ctx.register_tool` in the same package's `plugin.yaml` plugin, or the tools of the MCP servers your portable package declares (a trailing `*` matches by prefix, e.g. `mcp__meshy__*`). The backend reports the exact tool names per package (`plugins.manage list` → `tools`, from the chat's own backend and agent), so a claim on a core tool (`text_to_speech`), another plugin's tool, or from a standalone desktop plugin with no agent half is refused with a console warning.
 -   **Everything else keeps the built-in player:** core voice replies, files from other tools, user uploads, and any path no tool produced. The earliest successful call whose result names the whole path is the producer, so a later `ls`, a read, or a plugin tool that takes the file as input does not count, and rewriting a file in place does not move it to another tool. A path the user named first (an upload, or an output path typed in the prompt) has no producer. A failed call (live, or a stored result carrying `error` / `success: false`) never produces anything.
 -   **Fail-safe:** a renderer that throws or returns `null`, a plugin that is disabled, a backend too old to report ownership, or a tool whose agent half is not loaded all fall back to the built-in player. An MCP server that has not connected yet owns nothing; Desktop re-reads ownership on a bounded backoff while a claimed tool has no owner, and after `reload.mcp` or a plugin-list change, so the card appears once the server is up.
 -   **Only this app pairs a desktop half with a package.** The `.hermes-package.json` marker is written by the installer and the reconcile pass; one shipped inside a desktop-only repository is dropped on install.
@@ -994,9 +1189,11 @@ What the host guarantees:
 
 Before this area existed, a plugin had to make the model emit its own `::directive` to get a custom card, which needs a skill instruction and leaves non-Desktop users with a raw directive line. With a renderer, the tool returns the ordinary `MEDIA:` tag every surface understands and Desktop alone upgrades it.
 
-### Mount-scoped chrome (`Contribute`)
+### [Mount-scoped chrome (`Contribute`)](#mount-scoped-chrome-contribute)Copy Anchor Link
 
 `ctx.register` is for **permanent** contributions. When chrome should live and die with a component that's already on screen (a page's own header control leaves when the page unmounts), render `<Contribute>` inside it instead:
+
+Copy Text
 
 ```
 import { Contribute, WORKSPACE_PAGE_HEADER_AREA } from '@hermes/plugin-sdk'
@@ -1012,6 +1209,8 @@ It registers on mount and disposes on unmount automatically.
 
 For a page-header control, use `WorkspacePageHeaderControl` instead. It picks the placement from where the page renders: in the workspace pane it contributes to `WORKSPACE_PAGE_HEADER_AREA`, and anywhere else (a split route tile) it renders its children in place. Put it where the control should sit when inline:
 
+Copy Text
+
 ```
 import { WorkspacePageHeaderControl } from '@hermes/plugin-sdk'
 
@@ -1023,9 +1222,11 @@ jsx(WorkspacePageHeaderControl, {
 
 `WorkspacePageHeaderControl` is new in this release. Older desktop builds don't export it, and a named import of a missing SDK export stops the plugin module from loading. A plugin that must also run on older builds either feature-detects through a namespace import (`import * as sdk from '@hermes/plugin-sdk'`, then `sdk.WorkspacePageHeaderControl ?? …`) or keeps the raw `Contribute` form above.
 
-### Sidebar nav visibility and order (`SIDEBAR_NAV_PREFS_AREA`)
+### [Sidebar nav visibility and order (`SIDEBAR_NAV_PREFS_AREA`)](#sidebar-nav-visibility-and-order-sidebar_nav_prefs_area)Copy Anchor Link
 
 A plugin hides or re-orders the sidebar's top nav rows by **contributing a preference**, not by writing a setting. Core merges every `sidebarNav.prefs` contribution at render and applies the result to the rows it would otherwise show; the default list itself never changes.
+
+Copy Text
 
 ```
 import { SIDEBAR_NAV_PREFS_AREA, type SidebarNavPrefsContribution } from '@hermes/plugin-sdk'
@@ -1051,6 +1252,8 @@ Nav ids are the rows' own ids. Core rows: `new-session`, `capabilities`, `messag
 
 **Persisting the user's choice** is the plugin's job, in its own `ctx.storage`: read the saved prefs on `register`, contribute them, and on every edit save + dispose + re-contribute (re-registering the same `id` replaces it).
 
+Copy Text
+
 ```
 // sidebar-manager: replaces `[data-sbm-off] { display:none }` + re-parenting <li>s
 let dispose = () => {}
@@ -1065,9 +1268,13 @@ ctx.storage.set('navPrefs', next); apply(next)
 
 Session sections (Pinned, Recents, Cron jobs) are not covered — nav rows only.
 
-## Host API
+**In the redesign** the same preferences apply to the global rail, by the same ids: `capabilities`, `artifacts` (Library) and `cron` (Routines) are its movable core destinations, beside plugin pages. Chats and Agents always lead the rail and Settings stays at its foot — the redesign's homes for what classic keeps outside its nav rows — so a preference never moves or hides them; `new-session` and `messaging` have no rail button there and are inert, like any unknown id.
+
+## [Host API](#host-api)Copy Anchor Link
 
 Everything on `host` is reachable from anywhere in a plugin. State atoms are readonly — read with `.get()` in handlers, subscribe with `useValue(atom)` in components.
+
+Copy Text
 
 ```
 host.state.activeSessionId  // ReadableAtom<string | null>
@@ -1075,19 +1282,26 @@ host.state.awaitingResponse // ReadableAtom<boolean>  true until the first assis
 host.state.busy             // ReadableAtom<boolean>  focused chat is working after a send
 host.state.busyBySession    // ReadableAtom<Record<string, boolean>>  runtime id → mid-turn
 host.state.focusedSessionId // ReadableAtom<string | null>  (runtime id of the FOCUSED session — tile-aware; prefer for session.* RPC)
-host.state.focusedSessionProfile // ReadableAtom<string>  (owner profile of the focused chat — prefer over `profile` for per-bot/profile readouts)
+host.state.focusedSessionProfile // ReadableAtom<string>  (owner profile of the focused chat — same value as `profile`)
 host.state.focusedStoredSessionId // ReadableAtom<string | null>  (durable id — navigation / session-list matching)
 host.state.focusedUsage     // ReadableAtom<UsageStats | null>  (live streamed usage of the focused session, no RPC needed)
 host.state.cwd              // ReadableAtom<string>
 host.state.gateway          // ReadableAtom<string>  socket state ('idle' | 'connecting' | 'open' | …)
 host.state.model            // ReadableAtom<string>
-host.state.profile          // ReadableAtom<string>
+host.state.profile          // ReadableAtom<string>  the agent the plugin is used for (see below)
+host.state.gatewayProfile   // ReadableAtom<string>  the agent the window's gateway socket is homed on
 host.state.viewport         // ReadableAtom<{ width, height, narrow }>
 ```
 
-`gatewayActivationEpoch` is a named SDK export: `import { gatewayActivationEpoch } from '@hermes/plugin-sdk'`. It reads the canonical activation counter, which changes on every active route selection, including same-profile source swaps. Capture `const epoch = gatewayActivationEpoch()` alongside the route before asynchronous work, then check both the captured route and `gatewayActivationEpoch() === epoch` before mutation or UI publication. This read-only counter is not a credential, permission grant, or durable gateway/session identity.
+`profile` names the agent the plugin is being used for: the owner of the focused chat, or a draft's agent, else the window's own agent. It follows focus live, and `ctx.rest` / `ctx.socket` go to that same agent's backend. It is not the socket's home. One backend serves every agent, so opening another agent's chat leaves the socket where it was. A plugin that fences work to the socket reads `gatewayProfile` with `connectionId` and `gateway`. Your plugin's desktop half is app-level, so the app runs one copy of it whichever agent is on screen. When an agent has a different version installed, the Plugins page says so and offers "Use vX in the app".
+
+`viewport.narrow` is true below the 640px sidebar dock point, in both shells. The redesign turns its own sidebar and page panels into sheets below 1024px; that is shell chrome, not this contract, so a plugin that adapts its layout to `narrow` sees the same breakpoint whichever shell hosts it.
+
+`gatewayActivationEpoch` is a named SDK export: `import { gatewayActivationEpoch } from '@hermes/plugin-sdk'`. It reads the canonical activation counter, which changes on every active route selection, including same-agent source swaps. Capture `const epoch = gatewayActivationEpoch()` alongside the route before asynchronous work, then check both the captured route and `gatewayActivationEpoch() === epoch` before mutation or UI publication. This read-only counter is not a credential, permission grant, or durable gateway/session identity.
 
 `host.state.gateway` is the WebSocket connection, not whether a chat turn is running. A session can be mid-turn while the socket is `open`; another session can be idle at the same time. Disable composer or plugin actions from the **focused session's** turn-busy (`host.state.busyBySession[sessionId]`, or that session's `view.$busy`) — never from `gateway`, and never from a process-global busy flag.
+
+Copy Text
 
 ```
 host.notify({ kind, message, title?, detail?, action? })  // toast; returns id
@@ -1145,30 +1359,32 @@ host.i18n.registerAppLocale(id, { endonym?, rtl?, translations? })  // add a who
 host.i18n.languageOptions()                // [{ id, endonym, rtl, source }] — what the language switcher lists
 ```
 
-`host.request` is the same JSON-RPC the app itself uses (sessions, config, skills, cron, kanban, …). `host.requestProfile` accepts a descriptor from `host.profileRoutes()` and routes that RPC through its exact registry source and profile without changing the active chat or gateway. The profile-only overload is retained only for the sole-local/legacy topology; registry-aware plugins should pass the descriptor so two sources exposing the same profile name cannot collide.
+`host.request` is the same JSON-RPC the app itself uses (sessions, config, skills, cron, kanban, …). `host.requestProfile` accepts a descriptor from `host.profileRoutes()` and routes that RPC through its exact registry source and agent without changing the active chat or machine. The name-only overload is retained only for the sole-local/legacy topology; registry-aware plugins should pass the descriptor so two sources exposing the same agent name cannot collide.
 
-A call that has to open a connection to another profile dials at background priority by default. After a failed dial to that profile, background calls fail fast while the reconnect backoff runs (`Backend for "<profile>" is reconnecting; retry after it settles.`) instead of redialing on every tick. When the call IS a user action (a save, a button press, a dialog opening), pass `host.requestProfile(route, method, params, undefined, { spawnPriority: 'foreground' })` so it dials at once. Keep the background default for polling and roster warming.
+A call that has to open a connection to another agent dials at background priority by default. After a failed dial to that agent, background calls fail fast while the reconnect backoff runs (`Backend for "<profile>" is reconnecting; retry after it settles.`) instead of redialing on every tick. When the call IS a user action (a save, a button press, a dialog opening), pass `host.requestProfile(route, method, params, undefined, { spawnPriority: 'foreground' })` so it dials at once. Keep the background default for polling and roster warming.
 
-`host.openWorkspace(id, { render, title?, minWidth?, onClose? })` docks a plugin-rendered view into the **main workspace zone** — the same center area session tiles and previews use — as a tab, and reveals it. Re-calling it with the same `id` refreshes the content in place and re-fronts the tab instead of opening a duplicate. Closing the tab (the tab's Close control or ⌘W) tears the registration down and fires your `onClose`; the returned disposer closes it programmatically. Feature-detect it (`typeof host.openWorkspace === 'function'`) and fall back to a regular contributed pane on older desktop builds — Bot Mode's group-chat rooms are the reference consumer (main-window takeover when available, in-panel view otherwise).
+`host.openWorkspace(id, { render, title?, minWidth?, onClose? })` docks a plugin-rendered view into the **main workspace zone** — the same center area session tiles and previews use — as a tab, and reveals it. Re-calling it with the same `id` refreshes the content in place and re-fronts the tab instead of opening a duplicate. Closing the tab (the tab's Close control or ⌘W) tears the registration down and fires your `onClose`; the returned disposer closes it programmatically. Feature-detect it (`typeof host.openWorkspace === 'function'`) and fall back to a regular contributed pane on older desktop builds — the Agents plugin's group-chat rooms are the reference consumer (main-window takeover when available, in-panel view otherwise).
 
-`host.setProfileBackend()` routes one profile to a backend your plugin runs on this computer, typically a sandbox behind a loopback proxy. The app asks the user first in a native dialog that names your plugin and the profile, says the chats will run "on this computer", and shows your optional `purpose` (one line, at most 160 characters) as your plugin's own words. It accepts only `http://127.0.0.1`, `localhost` or `[::1]` addresses and refuses a profile that already connects to a remote host or runs through another plugin. It resolves `{ applied: false }` when the user declines.
+`host.setProfileBackend()` routes one agent to a backend your plugin runs on this computer, typically a sandbox behind a loopback proxy. The app asks the user first in a native dialog that names your plugin and the agent, says the chats will run "on this computer", and shows your optional `purpose` (one line, at most 160 characters) as your plugin's own words. It accepts only `http://127.0.0.1`, `localhost` or `[::1]` addresses and refuses an agent that already connects to a remote host or runs through another plugin. It resolves `{ applied: false }` when the user declines.
 
--   Pass `url` and `token` for a backend that is already running, or `prepare` to start it only after the user agrees: the app confirms, awaits `prepare()` for `{ url, token }`, then switches without asking again. The profile stays on this computer's backend until then. A Cancel never calls `prepare`; if it throws, nothing changes and the error propagates.
--   A hook (`prepare`, `beforeApply`) may run for up to 10 minutes. The composer and the queue hold messages for as long as it runs. A hook that has not returned after 10 minutes loses the hold, and messages then go to the backend the profile is still on. The user's answer is kept for 5 minutes: when a hook returns later than that, the app asks once more before it switches.
--   On a switch, only that profile's chats reconnect, in place, in every open window; each window stays on the profile it shows. A window connected to another gateway is left as it is, also when the profile it shows there has the same name. The profile rail marks it Sandboxed, the app lists profiles from this computer for it, and it stops copying desktop plugins out of that profile's home.
--   `host.clearProfileBackend()` routes the profile back after the same kind of confirm. Pass `beforeApply` to stop your backend in between (and clear core's `profiles_run_elsewhere` marker): the app asks, awaits `beforeApply()`, then switches back without asking again. A profile that had its own local entry (saved SSH settings) gets it back.
--   The app skips that home's desktop plugins only while the profile is routed to your backend or marked. After the switch back the home is this computer's again and is read like any other profile's: desktop plugins found in it are copied out and loaded, and Hermes's own backend uses its `config.yaml`, hooks, cron jobs and skills. If your sandbox can write the home, grant `plugins/` and `desktop-plugins/` read-only inside it, and treat whatever else it can write there as input the user's own backend will trust.
--   While core's `profiles_run_elsewhere/<profile>.json` marker names a profile, the app refuses to start it on this computer, so a lost route fails closed.
--   While the profile's connection is down, the app asks `GET /api/plugins/<plugin>/status` on the profile's route. Answer `{ "state": "starting" | "restarting" | "stopping" }` for a planned transition and `"running"` once the backend is back: the status bar and composer then show "Restarting sandbox…" instead of offline. A request the restart or the switch cut off waits for the backend and is sent again only when a second run cannot repeat work: it was never written to the socket, it is a read the app repeats (`session.resume`, `session.history`), or it carries a `submission_id` or `input_id`. Any other request fails with the connection's error, as it does without a plugin, and nothing sends it again. Any other answer is a failure. With no planned transition, a request whose connection went silent (a heartbeat timeout) is not sent again: its caller gets the error.
--   The composer keeps a message away from a backend that is about to go away. During a switch (`"starting"`, `"stopping"`) the message stays in the composer until the profile is on its new backend. During a switch the composer also does not take `host.composer.submit` or other requests sent through it: nothing is sent or queued, although the call still returns `true` while a composer is visible. During `"restarting"` a message waits in the chat's queue and is sent when the backend is back, so report `"restarting"` only when the same backend returns with the same sessions.
+-   Pass `url` and `token` for a backend that is already running, or `prepare` to start it only after the user agrees: the app confirms, awaits `prepare()` for `{ url, token }`, then switches without asking again. The agent stays on this computer's backend until then. A Cancel never calls `prepare`; if it throws, nothing changes and the error propagates.
+-   A hook (`prepare`, `beforeApply`) may run for up to 10 minutes. The composer and the queue hold messages for as long as it runs. A hook that has not returned after 10 minutes loses the hold, and messages then go to the backend the agent is still on. The user's answer is kept for 5 minutes: when a hook returns later than that, the app asks once more before it switches.
+-   On a switch, only that agent's chats reconnect, in place, in every open window; each window stays on the agent it shows. A window connected to another machine is left as it is, also when the agent it shows there has the same name. The agent rail marks it Sandboxed, the app lists agents from this computer for it, and it stops copying desktop plugins out of that agent's home.
+-   `host.clearProfileBackend()` routes the agent back after the same kind of confirm. Pass `beforeApply` to stop your backend in between (and clear core's `profiles_run_elsewhere` marker): the app asks, awaits `beforeApply()`, then switches back without asking again. An agent that had its own local entry (saved SSH settings) gets it back.
+-   The app skips that home's desktop plugins only while the agent is routed to your backend or marked. After the switch back the home is this computer's again and is read like any other agent's: desktop plugins found in it are copied out and loaded, and Hermes's own backend uses its `config.yaml`, hooks, cron jobs and skills. If your sandbox can write the home, grant `plugins/` and `desktop-plugins/` read-only inside it, and treat whatever else it can write there as input the user's own backend will trust.
+-   While core's `profiles_run_elsewhere/<profile>.json` marker names an agent, the app refuses to start it on this computer, so a lost route fails closed.
+-   While the agent's connection is down, the app asks `GET /api/plugins/<plugin>/status` on the agent's route. Answer `{ "state": "starting" | "restarting" | "stopping" }` for a planned transition and `"running"` once the backend is back: the status bar and composer then show "Restarting sandbox…" instead of offline. A request the restart or the switch cut off waits for the backend and is sent again only when a second run cannot repeat work: it was never written to the socket, it is a read the app repeats (`session.resume`, `session.history`), or it carries a `submission_id` or `input_id`. Any other request fails with the connection's error, as it does without a plugin, and nothing sends it again. Any other answer is a failure. With no planned transition, a request whose connection went silent (a heartbeat timeout) is not sent again: its caller gets the error.
+-   The composer keeps a message away from a backend that is about to go away. During a switch (`"starting"`, `"stopping"`) the message stays in the composer until the agent is on its new backend. During a switch the composer also does not take `host.composer.submit` or other requests sent through it: nothing is sent or queued, although the call still returns `true` while a composer is visible. During `"restarting"` a message waits in the chat's queue and is sent when the backend is back, so report `"restarting"` only when the same backend returns with the same sessions.
 
 Feature-detect with `typeof host.setProfileBackend === 'function'` and `host.profileBackendFeatures`.
 
-`host.paneVisibility(paneId)` returns a readonly reactive atom that is `true` while a contributed pane is actually on screen: present in the layout tree, not dismissed or hidden, its zone un-minimized, and holding its zone's active tab slot (a lone pane in its own zone counts). The id is the contribution-scoped pane id, `<pluginId>:<paneId>`. Atoms are memoized per id, so calling it in render is safe. Use it to register companion UI only while your pane is visible — Bot Mode's Cronjobs pane is the reference consumer: it registers while the Bots pane holds the sidebar tab and unregisters when the user tabs back to Sessions. Feature-detect on older desktops (`typeof host.paneVisibility === 'function'`) and fall back to always-registered behavior.
+`host.paneVisibility(paneId)` returns a readonly reactive atom that is `true` while a contributed pane is actually on screen: present in the layout tree, not dismissed or hidden, its zone un-minimized, and holding its zone's active tab slot (a lone pane in its own zone counts). The id is the contribution-scoped pane id, `<pluginId>:<paneId>`. Atoms are memoized per id, so calling it in render is safe. Use it to register companion UI only while your pane is visible — in the classic shell, the Agents plugin's Cronjobs pane is the reference consumer: it registers while the Bots pane holds the sidebar tab and unregisters when the user tabs back to Sessions. Feature-detect on older desktops (`typeof host.paneVisibility === 'function'`) and fall back to always-registered behavior.
 
-`host.profileRoutes()` inventories every registered source in the current connection registry. Connect-on-demand SSH sources expose a credential-free `default` seed route without opening a tunnel, so a plugin can be the first caller that dials them; an SSH `remoteProfile` remains the route's backend `targetProfile`. `connectionId` is the registry routing identity; pair it with `profile` for keys and persistence. Endpoint, token, SSH host/key, and other raw connection fields never cross the plugin IPC boundary. `profile` is the source-local route used for requests; `targetProfile` is the backend Hermes profile served by that route. They differ when a route explicitly maps to another backend profile (for example an SSH `remoteProfile` override or a legacy per-profile URL alias). This distinction preserves backend identity without exposing connection secrets.
+`host.profileRoutes()` inventories every registered source in the current connection registry. Connect-on-demand SSH sources expose a credential-free `default` seed route without opening a tunnel, so a plugin can be the first caller that dials them; an SSH `remoteProfile` remains the route's backend `targetProfile`. `connectionId` is the registry routing identity; pair it with `profile` for keys and persistence. Endpoint, token, SSH host/key, and other raw connection fields never cross the plugin IPC boundary. `profile` is the source-local route used for requests; `targetProfile` is the backend Hermes agent served by that route. They differ when a route explicitly maps to another backend agent (for example an SSH `remoteProfile` override or a legacy per-agent URL alias). This distinction preserves backend identity without exposing connection secrets.
 
-Profile-shaped plugins get first-class methods too: `profiles.list` (each profile + its most recent conversation as `last_session`; pass `include_sessions: false` to skip the per-profile DB probe; pass `preferred_session_ids: { profileName: sessionId }` for an exact, existence-checked lookup of one pinned session per profile — each named row gains a `preferred_session` summary that resolves hidden rows and compression lineages to their live tip, or `null` when the id is definitively gone; older gateways ignore the param and omit the field) and `profiles.create` (`name`, `description`, `clone_from`, `clone_all`, `no_skills`, `soul`, optional `model` + `provider` pin) — the ws twins of the dashboard's `/api/profiles` REST routes. `host.state.busy` is the focused chat's live turn (thinking and streaming). `host.state.awaitingResponse` stays true from send until the first assistant payload. Both follow the chat the user is actually looking at — the focused session tile when one holds focus, else the primary workspace chat (the same signal the statusbar's busy pulse reads). Subscribe in a component:
+Agent-shaped plugins get first-class methods too: `profiles.list` (each agent + its most recent conversation as `last_session`; pass `include_sessions: false` to skip the per-agent DB probe; pass `preferred_session_ids: { profileName: sessionId }` for an exact, existence-checked lookup of one pinned session per agent — each named row gains a `preferred_session` summary that resolves hidden rows and compression lineages to their live tip, or `null` when the id is definitively gone; older gateways ignore the param and omit the field) and `profiles.create` (`name`, `description`, `clone_from`, `clone_all`, `no_skills`, `soul`, optional `model` + `provider` pin) — the ws twins of the dashboard's `/api/profiles` REST routes. `host.state.busy` is the focused chat's live turn (thinking and streaming). `host.state.awaitingResponse` stays true from send until the first assistant payload. Both follow the chat the user is actually looking at — the focused session tile when one holds focus, else the primary workspace chat (the same signal the statusbar's busy pulse reads). Subscribe in a component:
+
+Copy Text
 
 ```
 const busy = useValue(host.state.busy)
@@ -1178,9 +1394,11 @@ For token-level detail, listen with `host.onEvent` (`message.start`, `message.de
 
 `host.onEvent` streams live gateway events (message deltas, session lifecycle, tool activity). Listeners are isolated — a throw in your listener can't affect app dispatch. Every `host` door is async-safe: a sync throw from an internal helper (e.g. no desktop bridge in a plain browser) becomes a rejection your `.catch()` sees, never an error-boundary crash.
 
-#### Live tool progress — `tool.progress`
+#### [Live tool progress — `tool.progress`](#tool-progress-event)Copy Anchor Link
 
 While a tool call runs, an MCP server that sends `notifications/progress` (the MCP spec's progress channel; Hermes opts in by sending `_meta.progressToken` on every `tools/call`) reaches the renderer as a `tool.progress` event. The native tool row shows it as `42% · <message>` next to its timer; a plugin can render its own view:
+
+Copy Text
 
 ```
 ctx.onEvent('tool.progress', ({ session_id, payload }) => {
@@ -1238,6 +1456,8 @@ Events are throttled to at most one per 500 ms per call; the first update and th
 
 Rich presentation + activation (extends the original `ctx.os` door):
 
+Copy Text
+
 ```
 ctx.os.notify({
   title: 'New match found',
@@ -1259,14 +1479,16 @@ ctx.os.notify({
 
 The other doors (`openExternal`, `revealPath`, `writeClipboard`) resolve `false` instead of throwing when the capability isn't available (older desktop shell, plain browser) — branch on the result rather than sniffing the bridge.
 
-### Files — `ctx.files`
+### [Files — `ctx.files`](#plugin-files)Copy Anchor Link
 
 `ctx.files` is the one sanctioned way for a plugin to touch files on the computer running Desktop. A plugin reaches exactly two kinds of folder:
 
 -   **Its own data folder**, handle `'data'`: private to the plugin, always available, no prompt. Use it for caches, indexes and exports that are too big for `ctx.storage`.
 -   **Folders the user granted it**: `ctx.files.requestFolder()` opens the app's own folder picker (titled with your plugin's name; you cannot change its copy). The grant is remembered for your plugin across restarts, listed under your plugin in **Capabilities → Plugins → Folder access**, and the user can revoke it there at any time. Uninstalling the plugin drops its grants.
 
-Every call names a folder handle and a path **relative to that folder**. The app's main process checks each call: `..`, absolute paths, drive letters and symlinks that resolve outside the folder are refused, never normalized, and nothing inside Hermes' own data (the Hermes home with `config.yaml`, `.env`, auth and profiles; the app data folder with every plugin's data and the grants record) is reachable. A folder that holds or sits inside Hermes data (however it is spelled: a bind mount, a macOS firmlink, a WSL share or a `\\localhost\C$` share counts), a key folder such as `~/.ssh`, or a kernel filesystem such as `/proc` (wherever it is mounted) cannot be granted at all; the app tells the user why. Only plain files are read or written: a pipe, a device or a hard-linked file is refused, and a file swapped for a link between the app's check and its open is refused rather than followed.
+Every call names a folder handle and a path **relative to that folder**. The app's main process checks each call: `..`, absolute paths, drive letters and symlinks that resolve outside the folder are refused, never normalized, and nothing inside Hermes' own data (the Hermes home with `config.yaml`, `.env`, auth and agents; the app data folder with every plugin's data and the grants record) is reachable. A folder that holds or sits inside Hermes data (however it is spelled: a bind mount, a macOS firmlink, a WSL share or a `\\localhost\C$` share counts), a key folder such as `~/.ssh`, or a kernel filesystem such as `/proc` (wherever it is mounted) cannot be granted at all; the app tells the user why. Only plain files are read or written: a pipe, a device or a hard-linked file is refused, and a file swapped for a link between the app's check and its open is refused rather than followed.
+
+Copy Text
 
 ```
 // First run: ask once, remember the handle.
@@ -1292,9 +1514,11 @@ No member throws. `dataFolder` is the string `'data'`; `folders()` resolves an a
 
 Paths are on the machine running Desktop, not on a remote backend. To work with the backend's files, go through your plugin's `ctx.rest` routes.
 
-### Pet bubble — `ctx.pet`
+### [Pet bubble — `ctx.pet`](#pet-bubble)Copy Anchor Link
 
 The core pet (the petdex mascot, in-window or popped out into its own OS window) has a speech bubble. `ctx.pet` lets a plugin put a short line in it, so you never have to find the pet in the app DOM or float your own overlay over it:
+
+Copy Text
 
 ```
 register(ctx) {
@@ -1314,6 +1538,8 @@ register(ctx) {
   const visible = ctx.pet.visible.get()
 }
 ```
+
+Copy Text
 
 ```
 interface PluginPet {
@@ -1337,9 +1563,11 @@ In-window, the bubble appears only for plugin lines (the app itself shows the ag
 
 Pointer input on the pet (drag, shift-click pop-out, overlay click) belongs to the host and has no plugin hook. Use a palette command, a status-bar item, or your own pane for actions.
 
-### Run app actions — `ctx.runAction`
+### [Run app actions — `ctx.runAction`](#run-app-actions)Copy Anchor Link
 
 The app's own commands — the ones behind keyboard shortcuts and the command palette — can be run by id. The plugin gets exactly the handler the shortcut runs, so the user rebinding (or unbinding) that shortcut in Settings ▸ Keyboard Shortcuts changes nothing for you:
+
+Copy Text
 
 ```
 import { TITLEBAR_AREAS } from '@hermes/plugin-sdk'
@@ -1360,6 +1588,8 @@ register(ctx) {
   for (const { id, label } of ctx.listActions()) console.log(id, label)
 }
 ```
+
+Copy Text
 
 ```
 interface PluginContext {
@@ -1434,15 +1664,17 @@ Open that page
 
 Open Settings ▸ Keyboard Shortcuts
 
-Anything else is refused: `{ ok: false, reason: 'denied' }` for a real app action that is not on the list (archive, pin, profile / model / reasoning switches, terminals, new window, open folder, HUD, close tab, …), `reason: 'unknown'` for an id that does not exist. Either way nothing runs and a `[plugin:<id>] runAction: …` warning is logged. `reason: 'unavailable'` means the app shell that owns the handlers is not mounted yet (very early startup); retry from a user action. Destructive and privileged operations (deleting sessions, signing out, approvals, model/provider changes, updates, quitting) are not app actions a plugin can run.
+Anything else is refused: `{ ok: false, reason: 'denied' }` for a real app action that is not on the list (archive, pin, agent / model / reasoning switches, terminals, new window, open folder, HUD, close tab, …), `reason: 'unknown'` for an id that does not exist. Either way nothing runs and a `[plugin:<id>] runAction: …` warning is logged. `reason: 'unavailable'` means the app shell that owns the handlers is not mounted yet (very early startup; retry from a user action), or that the action does nothing in this window's interface: `view.toggleStatusbar` in the redesigned shell, which has no status bar, answers `unavailable` instead of reporting a toggle that changed nothing. Destructive and privileged operations (deleting sessions, signing out, approvals, model/provider changes, updates, quitting) are not app actions a plugin can run.
 
 Feature-detect on older hosts: `ctx.runAction?.('view.showBrowser')`.
 
-### Preview page scripts — `ctx.preview`
+### [Preview page scripts — `ctx.preview`](#preview-page-scripts)Copy Anchor Link
 
 `ctx.preview.executeJavaScript(code)` runs `code` in the focused session's preview Browser tab (the same guest runner `drive_preview` and the preview tour use) and resolves the script's completion value. That page can be one the user is signed in to, so script there can read their session. The door is closed by default and the **app** arbitrates every call:
 
 1.  **Declare it.** The plugin's default export lists the capability:
+    
+    Copy Text
     
     ```
     export default {
@@ -1467,6 +1699,8 @@ Feature-detect on older hosts: `ctx.runAction?.('view.showBrowser')`.
 4.  **The origin is re-checked in the page.** The script runs behind an in-page `window.location.origin` guard, so a navigation between the consent check and the run refuses instead of landing on another site.
     
 
+Copy Text
+
 ```
 ctx.preview.isAvailable()             // declared AND a live Browser page in this window (not consent)
 await ctx.preview.executeJavaScript(code)
@@ -1476,9 +1710,11 @@ await ctx.preview.executeJavaScript(code)
 
 Reach the page only through this door. Querying or creating a `<webview>` (`document.querySelector('webview')`) bypasses the declaration and the consent, and fails the catalog's `desktop surface` lint (`preview guest reach`). A popped-out Browser window is not bridged.
 
-### Desktop appearance settings — `host.settings`
+### [Desktop appearance settings — `host.settings`](#desktop-appearance-settings--hostsettings)Copy Anchor Link
 
 `host.settings` is the supported door for the small set of Desktop-local appearance preferences plugins may share with the native Settings page. Every key is bound to the store atom + setter the Settings page itself uses, so a plugin write is exactly a user click on that control: it takes effect at once, persists through the preference's existing storage schema, and the last write wins (no plugin "owns" the value afterwards, nothing to tear down for `set`).
+
+Copy Text
 
 ```
 type DesktopSettingValues = {
@@ -1495,6 +1731,8 @@ host.settings.set<K extends DesktopSettingKey>(key: K, value: DesktopSettingValu
 host.settings.subscribe<K extends DesktopSettingKey>(key: K, fn: (value: DesktopSettingValues[K]) => void): () => void
 ```
 
+Copy Text
+
 ```
 register(ctx) {
   host.settings.set('sessionListDensity', 'detailed')
@@ -1508,6 +1746,8 @@ register(ctx) {
 ```
 
 `chatTextScale` is the user's chat text size (default `110`). It scales the transcript and composer text (and its line height) through the host's `--chat-text-scale` CSS variable, so a plugin or theme that wants larger/smaller reading text sets the same preset the user would pick; pane geometry, row spacing and chrome stay core-owned. Only the six presets are accepted: an off-preset number (`112`, `'125'`) throws instead of being snapped, so a typo can't silently reset the user's size. Like every key here it is the user's preference, not a plugin override: write it from an explicit user action in your UI (never at `register`), and read/subscribe to adapt your own rendering.
+
+Copy Text
 
 ```
 const dispose = host.settings.subscribe('chatTextScale', pct => setMyFontScale(pct / 100))
@@ -1534,7 +1774,7 @@ active theme / mode record
 
 `THEMES_AREA` (register a theme; the user selects it)
 
-theme selection is per window/profile and arbitrated by the app, not a flat preference
+theme selection is per window/agent and arbitrated by the app, not a flat preference
 
 `pluginDecisions` (desktop plugin on/off)
 
@@ -1556,6 +1796,8 @@ some drive the main process or window chrome; each needs its own guard and owner
 
 Migration — `hermes-appearance-hub`, which today does `localStorage.setItem('hermes.desktop.sessionListDensity', id)` followed by `window.dispatchEvent(new StorageEvent('storage', …))` to wake the app's store (`readSimpleKey`/`writeSimpleKey`, `readBoolKey`/`writeBoolKey`):
 
+Copy Text
+
 ```
 // before
 localStorage.setItem('hermes.desktop.backdrop.v1', String(on))
@@ -1571,7 +1813,9 @@ host.settings.set('intro-splash.v1', mode !== 'off') // replaces clicking #setti
 
 Reads become `host.settings.get(key)`; its `MutationObserver` on the Settings page's intro-splash switch becomes `host.settings.subscribe('intro-splash.v1', fn)` (disposer → `ctx.onDispose`). `prompt-snippets` reads `localStorage.getItem('hermes.desktop.keybinds')` to back up its shortcut — that is the keybind-map row above: contribute the default through `KEYBINDS_AREA` and keep the user's override in `ctx.storage`, not in the app's map.
 
-### Typed capabilities bridge — `host.skills`, `host.toolsets`, `host.profiles`, `host.pluginDecisions`
+### [Typed capabilities bridge — `host.skills`, `host.toolsets`, `host.profiles`, `host.pluginDecisions`](#typed-capabilities-bridge--hostskills-hosttoolsets-hostprofiles-hostplugindecisions)Copy Anchor Link
+
+Copy Text
 
 ```
 type ProfileScope = undefined | null | string | { connectionId?: null | string; profile?: null | string }
@@ -1584,13 +1828,15 @@ host.profiles.list(scope?: ProfileScope): Promise<{ profiles: ProfileInfo[] }>
 host.pluginDecisions: ReadableAtom<Record<string, boolean>>   // get() / subscribe() / listen() — no set()
 ```
 
-These wrap the **same `api/*` module functions the Capabilities page calls** (`GET /api/skills`, `PUT /api/skills/toggle`, `GET /api/tools/toolsets`, `PUT /api/tools/toolsets/<name>`, `GET /api/profiles`) with the page's profile scoping. Omit `profile` to act on the app-wide active profile; pass a name or a `{ connectionId, profile }` route to configure another profile without swapping the foreground one. Nothing new is arbitrated: every call is already reachable through `host.request` — the value is typing plus profile scoping, so stop calling `window.hermesDesktop.api` raw.
+These wrap the **same `api/*` module functions the Capabilities page calls** (`GET /api/skills`, `PUT /api/skills/toggle`, `GET /api/tools/toolsets`, `PUT /api/tools/toolsets/<name>`, `GET /api/profiles`) with the page's agent scoping. Omit `profile` to act on the app-wide active agent; pass a name or a `{ connectionId, profile }` route to configure another agent without swapping the foreground one. Nothing new is arbitrated: every call is already reachable through `host.request` — the value is typing plus agent scoping, so stop calling `window.hermesDesktop.api` raw.
 
 `host.pluginDecisions` mirrors the app's plugin enable/disable map (plugin id → `true`/`false`; an absent id means the user never chose and the plugin's own `defaultEnabled` applies). It is **read-only by design**: a `set()` would let one plugin flip another plugin's enable state — exactly "plugins messing with each other's functionality" — and `host` is a module singleton that cannot tell which plugin is calling to restrict a writer to the caller's own id. The object has no `set` at runtime, not just in the types, and every value it hands out (`get()`, `.value`, the argument to `subscribe`/`listen` callbacks) is a **frozen copy** — assigning into it throws instead of leaking into the map the app reads and persists. Enabling/disabling plugins stays in the app's Plugins tab; link to it with `host.navigate('/capabilities?tab=plugins')`.
 
 Teardown: the verbs are discrete user-triggered actions that write the same backend state the page writes, so nothing is owned afterwards and there is nothing to tear down. A `subscribe()` on `host.pluginDecisions` returns its disposer — register it with `ctx.onDispose` so a disabled or reloaded plugin stops listening.
 
 Migration (better-capabilities):
+
+Copy Text
 
 ```
 // before                                                  // after
@@ -1607,9 +1853,26 @@ localStorage.setItem('hermes.desktop.pluginDecisions.v2')  // declined — host.
 row.querySelector('[data-slot="switch"]').click()          // same: the app's Plugins tab owns the toggle
 ```
 
-### Language packs — `host.i18n.registerAppLocale` / `ctx.i18n.registerAppLocale`
+### [Your plugin's strings — `ctx.i18n.register`](#plugin-strings)Copy Anchor Link
+
+A plugin ships its own locale bundles and reads them with `usePluginI18n(id)` in React or `ctx.i18n.t` elsewhere; resolution is the active locale, then your `en` bundle, then the key. The two shells word some things differently (classic says Bots, Profiles, Gateways, Cron jobs, Sessions; the redesign says Agents, Machines, Routines, Chats — see the desktop `DESIGN.md` terminology table). If your copy uses those nouns, register a `redesign` layer with ONLY the strings whose words differ; the redesigned shell merges it over your bundles per locale, classic reads your bundles verbatim, and a locale missing a key falls back to English in the same shell's wording. Without a layer, a plugin reads the same in both shells.
+
+Copy Text
+
+```
+ctx.i18n.register(
+  { en: { title: 'Bots', count: n => `${n} bots` }, ja: { title: 'ボット' } },
+  { redesign: { en: { title: 'Agents', count: n => `${n} agents` }, ja: { title: 'エージェント' } } }
+)
+```
+
+`usePluginI18n` re-renders on a shell flip as it does on a locale switch; `ctx.i18n.t` reads the shell at call time. The Agents plugin (`src/plugins/hermes-bots`, `redesign-wording.ts`) is the reference consumer.
+
+### [Language packs — `host.i18n.registerAppLocale` / `ctx.i18n.registerAppLocale`](#language-packs--hosti18nregisterapplocale--ctxi18nregisterapplocale)Copy Anchor Link
 
 `ctx.i18n.register` localizes YOUR plugin's strings. A **language pack** does the opposite: it adds (or extends) a language for the WHOLE app — every core label, dialog and tip — so a Polish user sees a Polish desktop. Registration is a partial catalog merged over the bundled catalog for that id (or English for a new language); anything the pack leaves out falls back per key, never to a raw key. The switcher lists the language by its endonym at once (no flags — languages are not countries), `<html dir>` follows `rtl`, and `display.language` stays whatever the user chose: registering is not selecting.
+
+Copy Text
 
 ```
 export default {
@@ -1631,6 +1894,8 @@ export default {
 }
 ```
 
+Copy Text
+
 ```
 host.i18n.registerAppLocale(id, { endonym?, englishName?, rtl?, translations? }): () => void
 host.i18n.languageOptions(): LanguageOption[]   // bundled ∪ registered ∪ backend i18n.languages
@@ -1640,11 +1905,13 @@ Where English has a **function** entry (`` results: n => `${n} results` `` ), a 
 
 `host.i18n.registerAppLocale` is the same call for code with no `ctx` in reach; it returns the disposer — hand it to `ctx.onDispose`. Prefer the `ctx` form.
 
-A pack that also ships core (Python) and TUI strings needs **no desktop code** at all: declare `provides_locales: [pl]` in `plugin.yaml` with `locales/pl.yaml`, `pl.tui.yaml`, `pl.desktop.yaml`, and the gateway serves the desktop file over `i18n.catalog {lang, surface: 'desktop'}`; the app pulls it into the same registry (source `backend`) when `display.language` names it and re-pulls on a profile switch.
+A pack that also ships core (Python) and TUI strings needs **no desktop code** at all: declare `provides_locales: [pl]` in `plugin.yaml` with `locales/pl.yaml`, `pl.tui.yaml`, `pl.desktop.yaml`, and the gateway serves the desktop file over `i18n.catalog {lang, surface: 'desktop'}`; the app pulls it into the same registry (source `backend`) when `display.language` names it and re-pulls on an agent switch.
 
-## Data layer — React Query + nanostores
+## [Data layer — React Query + nanostores](#data-layer--react-query--nanostores)Copy Anchor Link
 
 Plugins share the app's single `QueryClient`, so plugin queries cache, dedupe, poll, and invalidate exactly like core screens — never hand-roll a fetch loop.
+
+Copy Text
 
 ```
 import { useQuery, useMutation, useQueryClient, atom, computed, useValue } from '@hermes/plugin-sdk'
@@ -1660,6 +1927,8 @@ function MyPanel() {
 
 For state shared between a trigger and its panel (or a poll loop), use `atom` / `computed` — the same primitive `host.state` uses. Subscribe in the leaf that renders the value with `useValue`. To invalidate a query from **outside** React (e.g. a `ctx.socket` frame arriving), import the shared `queryClient`:
 
+Copy Text
+
 ```
 import { queryClient } from '@hermes/plugin-sdk'
 
@@ -1668,7 +1937,7 @@ ctx.socket('/events', () => {
 })
 ```
 
-## The UI kit and theming
+## [The UI kit and theming](#the-ui-kit-and-theming)Copy Anchor Link
 
 Import the app's real components directly so your UI is native by default:
 
@@ -1680,13 +1949,15 @@ Plus helpers: `cn` (class merge), `icons.*` (the app's lucide set), `haptic`, `p
 
 **Style with theme variables, never hardcoded colors.** Panes already sit on the app's editor background — leave the background alone and use vars for everything else: `var(--ui-text-secondary)`, `var(--ui-text-tertiary)`, `var(--ui-text-quaternary)`, `var(--ui-stroke-secondary)`, `var(--ui-accent)`. For canvas drawing, resolve them once with `getComputedStyle(canvas).getPropertyValue('--ui-accent')`. This is what makes a plugin reskin automatically with every theme.
 
-## A backend for your plugin
+## [A backend for your plugin](#a-backend-for-your-plugin)Copy Anchor Link
 
 If your plugin needs server-side work, ship a Python `plugin_api.py` and reach it through `ctx.rest` / `ctx.socket` — a namespace scoped to your plugin **by construction**.
 
-### One package, both SDKs
+### [One package, both SDKs](#one-package-both-sdks)Copy Anchor Link
 
-A feature that needs a desktop UI **and** agent-side code (a Python plugin, its backend routes, skills) doesn't have to ship as two co-dependent installs. Put a `desktop/plugin.js` inside the agent package. When the package lands in any local `plugins/` root (default home or a profile), the Electron main process copies that half into `$HERMES_HOME/desktop-plugins/<id>/` beside a `.hermes-package.json` marker, and the renderer loads it through the exact same pipeline as the standalone disk door (hot reload included):
+A feature that needs a desktop UI **and** agent-side code (a Python plugin, its backend routes, skills) doesn't have to ship as two co-dependent installs. Put a `desktop/plugin.js` inside the agent package. When the package lands in any local `plugins/` root (default home or an agent), the Electron main process copies that half into `$HERMES_HOME/desktop-plugins/<id>/` beside a `.hermes-package.json` marker, and the renderer loads it through the exact same pipeline as the standalone disk door (hot reload included):
+
+Copy Text
 
 ```
 ~/.hermes/plugins/<id>/           # ONE installable folder
@@ -1699,19 +1970,23 @@ A feature that needs a desktop UI **and** agent-side code (a Python plugin, its 
     └── plugin.js                 # the desktop half: panes, commands, ctx.rest
 ```
 
-The `desktop/plugin.js` half is an ordinary disk plugin — same contract, same imports, same `ctx.rest('/…')` reaching the `plugin_api.py` sitting beside it. A `plugin.js` at the package root works too, as it does for a standalone install: the root `plugin.js` wins over `desktop/plugin.js`, and the whole package folder is copied as the desktop half (without `.git` and `__pycache__`). It must hold no symlinks and stay under 64 MB, or nothing is copied. Installing, sharing, or removing the feature is one folder: the app-root copy is refreshed when the source `plugin.js` changes (`hermes plugins update`, or **Rescan**) and removed when the package folder disappears. The copy is what makes the desktop half **app-level**: it exists once, however many profiles carry the package, and it never appears or disappears when the user switches the Capabilities profile selector. The renderer never scans `plugins/` itself. The marker records the package name and its origin (catalog sidecar or git remote), which is what the **Install here** button on the Plugins page uses to install the agent half into another profile. The copy is staged beside the target and renamed into place, so an interrupted copy (a transient file lock, a crash mid-copy) never leaves a half-written folder behind; a leftover `desktop-plugins/<id>/` that has no marker and no `plugin.js` is treated as such damage and replaced on the next **Rescan**, while a marker-less folder that _does_ hold a `plugin.js` is a standalone plugin you installed by hand and is never overwritten.
+The `desktop/plugin.js` half is an ordinary disk plugin — same contract, same imports, same `ctx.rest('/…')` reaching the `plugin_api.py` sitting beside it. A `plugin.js` at the package root works too, as it does for a standalone install: the root `plugin.js` wins over `desktop/plugin.js`, and the whole package folder is copied as the desktop half (without `.git` and `__pycache__`). It must hold no symlinks and stay under 64 MB, or nothing is copied. Installing, sharing, or removing the feature is one folder: the app-root copy is refreshed when the source `plugin.js` changes (`hermes plugins update`, or **Rescan**) and removed when the package folder disappears. The copy is what makes the desktop half **app-level**: it exists once, however many agents carry the package, and it never appears or disappears when the user switches the Capabilities agent selector. The renderer never scans `plugins/` itself. The marker records the package name and its origin (catalog sidecar or git remote), which is what the **Install here** button on the Plugins page uses to install the agent half into another agent's home. The copy is staged beside the target and renamed into place, so an interrupted copy (a transient file lock, a crash mid-copy) never leaves a half-written folder behind; a leftover `desktop-plugins/<id>/` that has no marker and no `plugin.js` is treated as such damage and replaced on the next **Rescan**, while a marker-less folder that _does_ hold a `plugin.js` is a standalone plugin you installed by hand and is never overwritten.
 
-#### Developing a unified package
+#### [Developing a unified package](#developing-a-unified-package)Copy Anchor Link
 
-The app loads the **copy** in `desktop-plugins/<id>/`, not your package. An installed package (catalog, Git URL, `file://` path) is refreshed only when its source `plugin.js` is newer than the copy and something asks — **Rescan** in **Capabilities → Plugins**, an install/update through the app, or a restart — so editing `~/.hermes/plugins/<id>/desktop/plugin.js` in place does nothing on screen until then. Develop from a checkout linked into `plugins/` instead:
+The app loads the **copy** in `desktop-plugins/<id>/`, not your package. An installed package (catalog, Git URL, `file://` path) is refreshed only when any file of its desktop half differs from the copy, or its `plugin.yaml` version changed, and something asks — **Rescan** in **Capabilities → Plugins**, an install/update through the app, or a restart — so editing `~/.hermes/plugins/<id>/desktop/plugin.js` in place does nothing on screen until then. Develop from a checkout linked into `plugins/` instead:
+
+Copy Text
 
 ```
 ln -s ~/src/my-plugin ~/.hermes/plugins/my-plugin
 ```
 
-A linked package's copy is marked `"linked": true`. The app watches the checkout's `desktop/plugin.js`; every save re-syncs the copy (by content, not mtime, so `git stash pop` counts) and hot-reloads the plugin. Catalog and Git installs keep the mtime rule.
+A linked package's copy is marked `"linked": true`. The app watches the checkout's `desktop/plugin.js`; every save re-syncs the copy (by content, not mtime, so `git stash pop` counts) and hot-reloads the plugin. Catalog and Git installs compare the whole half the same way whenever a pass runs; only the live file watch stays linked-only.
 
 `hermes plugins doctor <path-or-id>` warns when the copy differs from your source and names the copy it found:
+
+Copy Text
 
 ```
 WARN: Desktop runs a stale copy of desktop/plugin.js (~/.hermes/desktop-plugins/my-plugin);
@@ -1724,9 +1999,11 @@ note
 
 The copy is local to the machine the desktop app runs on. Against a remote backend, the remote box's `~/.hermes/plugins` is not reachable as a filesystem — only locally installed packages contribute a desktop half this way. For a remote backend the install dialog clones the desktop half separately into `desktop-plugins/`, the same as a desktop-only repo. A package whose agent half was installed on the remote host without that clone shows its Desktop half as **unavailable (remote backend)** on the Plugins page — not as a pending copy — and the tooltip points at **Install from Git** with the Desktop target checked.
 
-### Distributing with an install link
+### [Distributing with an install link](#install-link)Copy Anchor Link
 
 Ship your plugin repo (agent half, desktop half, or both) and link to it with the `hermes://` scheme — a plain anchor on your website or README:
+
+Copy Text
 
 ```
 <a href="hermes://plugin/install?repo=owner/repo&enable=1">Install in Hermes</a>
@@ -1734,9 +2011,11 @@ Ship your plugin repo (agent half, desktop half, or both) and link to it with th
 
 The user gets a confirmation dialog (repo id, source links, a probe of what the repo ships) and picks components before anything is installed — deep links never auto-install. `force=1` replaces an existing install; dev builds use `hermes-dev://`. Full link reference: [One-click install links](/docs/user-guide/features/plugins#one-click-install-links-desktop).
 
-### The Python side
+### [The Python side](#the-python-side)Copy Anchor Link
 
 Desktop plugins reuse the dashboard plugin backend mount. Put the backend in a `dashboard/` subfolder of a regular Hermes plugin and declare it in a `manifest.json`:
+
+Copy Text
 
 ```
 ~/.hermes/plugins/<id>/
@@ -1744,6 +2023,8 @@ Desktop plugins reuse the dashboard plugin backend mount. Put the backend in a `
     ├── manifest.json      # { "name": "<id>", "api": "plugin_api.py" }
     └── plugin_api.py      # exports `router = APIRouter()`
 ```
+
+Copy Text
 
 ```
 # plugin_api.py
@@ -1766,9 +2047,35 @@ The Python backend is gated separately
 
 Enabling a plugin in the desktop **Capabilities → Plugins** panel is a renderer-side choice; it does **not** import Python. A user plugin's `plugin_api.py` is imported only when the plugin is in the `plugins.enabled` allow-list in `config.yaml` (and not in `plugins.disabled`). Project plugins (`./.hermes/`) never auto-import Python. This is a security boundary, not an oversight (GHSA-mcfc-hp25-cjv7).
 
-#### Pushing events to your desktop half
+#### [Answering your Python half — `ctx.onRequest`](#plugin-requests)Copy Anchor Link
+
+A plugin TOOL sometimes needs its desktop half to act and report back (drive an embedded editor, read a pane the plugin draws). The Python half calls `ctx.request_client(session_id, name, payload, timeout=60)` (see "Asking your desktop half" in [Build a Hermes Plugin](/docs/developer-guide/plugins)); the backend asks the windows viewing that chat **one at a time** with a `plugin.request` for **your** plugin, and each routes it to the handler you registered:
+
+Copy Text
+
+```
+register(ctx) {
+  if (typeof ctx.onRequest !== 'function') return // older host
+  ctx.onRequest('canvas.run', async request => {
+    // request: { payload, sessionId, windowShowsSession, windowServesProfile, signal, decline }
+    if (!request.windowShowsSession) return request.decline()
+    return await runOnMyCanvas(request.payload, request.signal) // JSON → the Python call's return value
+  })
+}
+```
+
+-   Only your own Python half reaches your handlers: the backend stamps the sender's plugin id and the app looks handlers up under the id it loaded you with.
+-   The returned (or resolved) value must be JSON-encodable; it is what `request_client` returns. A throw answers the call with `PluginClientRequestError(reason="failed")` carrying the message.
+-   One call runs your handler in at most one window: a window that returns `request.decline()` (or has no handler for the name: the desktop half is off there) passes it to the next. A terminal running `hermes chat` always declines. Once every window declined, the Python side gets `reason="unanswered"` at once instead of waiting out its deadline. A window that disconnects AFTER receiving the request may still be running it, so the call is not passed on: it ends `reason="unanswered"`.
+-   `windowServesProfile` is true when the chat belongs to the (connection, profile) your `ctx.rest` calls go to; `windowShowsSession` is true only when it does AND this window shows the chat. Decline a request whose `windowServesProfile` is false, so a background profile's chat never acts on the foreground profile's data.
+-   `signal` aborts when the Python side stops waiting (the turn was stopped or the deadline passed), or when this window switches to another profile or gateway (`ctx.rest` would then reach the new one); its answer is no longer read, so stop the work and check `signal.aborted` before each `ctx.rest` write.
+-   No answer at all (no window attached, every one declined, the turn stopped, the deadline passed) is `reason="unanswered"` on the Python side. The request is never replayed to a window that reconnects.
+
+#### [Pushing events to your desktop half](#pushing-events-to-your-desktop-half)Copy Anchor Link
 
 Your backend runs inside the gateway process, so it can push an update to your own desktop half over the app's global event stream — the same stream `host.onEvent` subscribes to:
+
+Copy Text
 
 ```
 from hermes_cli.plugin_events import broadcast_plugin_event
@@ -1776,6 +2083,8 @@ from hermes_cli.plugin_events import broadcast_plugin_event
 broadcast_plugin_event("rss-reader", "feed.updated", {"count": 3})
 # → event "plugin.rss-reader.feed.updated" reaches every connected desktop client
 ```
+
+Copy Text
 
 ```
 // register(ctx): the subscription is retired with the plugin
@@ -1808,7 +2117,9 @@ Use this instead of importing `tui_gateway.server` internals; for plugin-scoped 
 
 Migration (rss-reader): drop the `~/.hermes/rss-reader/commands.jsonl` queue, `GET /commands` and the 3 s `ctx.rest('/commands')` poll — the Python side calls `broadcast_plugin_event('rss-reader', 'feed.updated', payload)` where it used to enqueue, and the desktop side replaces the timer with `host.onEvent('plugin.rss-reader.feed.updated', fn)` inside `register(ctx)`.
 
-### Calling it from the plugin
+### [Calling it from the plugin](#calling-it-from-the-plugin)Copy Anchor Link
+
+Copy Text
 
 ```
 register(ctx) {
@@ -1823,21 +2134,21 @@ register(ctx) {
 }
 ```
 
-`ctx.rest` is profile-aware and rejects path traversal (`..`) so you can never address another plugin's API or a core route through it. `PluginRestOptions` is `{ method?, body?, upload?: { filename, contentType?, bytes }, timeoutMs? }`.
+`ctx.rest` is agent-aware and rejects path traversal (`..`) so you can never address another plugin's API or a core route through it. `PluginRestOptions` is `{ method?, body?, upload?: { filename, contentType?, bytes }, timeoutMs? }`.
 
 `ctx.socket` auto-reconnects with backoff until disposed. **It resolves to a no-op on OAuth remotes** (single-use WS tickets are core-managed) — treat the socket as an accelerator over polling, never a replacement. Every consumer needs a polling fallback anyway, since any socket can drop.
 
-How it authenticates depends on the backend: a token-mode remote gets the same `?token=` query credential the app's own sockets use; a **local gateway** (no static token) authenticates with the native grant your `ctx.rest` calls carry. Desktop's main process mints it for the active profile and attaches it as a header to that one dial, so it never appears in a URL your code sees. The grant is bound to your plugin's namespace and that profile; the gateway refuses the upgrade if the plugin is disabled for that profile (the launch profile's setting does not apply). A secondary profile's plugin that runs in its plugin host gets HTTP 501 instead, because the host does not carry websockets yet.
+How it authenticates depends on the backend: a token-mode remote gets the same `?token=` query credential the app's own sockets use; a **local machine** (no static token) authenticates with the native grant your `ctx.rest` calls carry. Desktop's main process mints it for the active agent and attaches it as a header to that one dial, so it never appears in a URL your code sees. The grant is bound to your plugin's namespace and that agent; the gateway refuses the upgrade if the plugin is disabled for that agent (the launch agent's setting does not apply). A secondary agent's plugin that runs in its plugin host gets HTTP 501 instead, because the host does not carry websockets yet.
 
 When the socket gives up (your polling fallback is then the only feed):
 
 -   **Keeps retrying**, with jittered backoff capped at 30 s, while Desktop can't resolve the gateway connection or mint the grant yet, or dials fail to open. The client can't tell a refused upgrade from a gateway that is restarting, draining or being re-ensured, so the socket keeps retrying through a restart of any length and reconnects once the gateway answers again.
--   **Stops after 5 in a row** of refusals that don't clear by themselves: Desktop refusing to mint the grant for a permission reason (an unsafe gateway control path or profile home), or your backend accepting the socket and closing it at once. A socket that stays open resets the count.
--   **Starts again** when the active connection or profile changes, with a fresh count, or when the view remounts. A profile switch also moves a live socket: Desktop closes the one bound to the old profile, drops a grant still being minted for it, and dials for the new profile.
+-   **Stops after 5 in a row** of refusals that don't clear by themselves: Desktop refusing to mint the grant for a permission reason (an unsafe gateway control path or agent home), or your backend accepting the socket and closing it at once. A socket that stays open resets the count.
+-   **Starts again** when the active connection or agent changes, with a fresh count, or when the view remounts. An agent switch also moves a live socket: Desktop closes the one bound to the old agent, drops a grant still being minted for it, and dials for the new agent.
 
 For gateway-wide data (not your own namespace), use `host.request` (JSON-RPC) and `host.onEvent` (the gateway event stream) instead.
 
-## Settings, enable state, and storage
+## [Settings, enable state, and storage](#settings-enable-state-and-storage)Copy Anchor Link
 
 Every plugin — enabled or not — inventories in **Capabilities → Plugins**, where the user toggles it live (no app restart), reveals its folder, or rescans. A plugin's own preferences belong in **Settings → Plugins** ([plugin settings pages](#plugin-settings-pages)). The user's choice is remembered:
 
@@ -1845,6 +2156,8 @@ Every plugin — enabled or not — inventories in **Capabilities → Plugins**,
 -   Explicit choice → persisted and honored across restarts. A disabled plugin stays disabled — don't fight it; the user turned you off.
 
 Persist your own state with `ctx.storage`, namespaced to your plugin (`hermes.plugin.<id>.*`) so plugins can't read or clobber each other:
+
+Copy Text
 
 ```
 ctx.storage.set('lastTab', 'board')
@@ -1854,7 +2167,7 @@ ctx.storage.remove('lastTab')
 
 For files (a vault, a notes folder, exports) use [`ctx.files`](#plugin-files): your own data folder plus folders the user grants you.
 
-## Bundled plugins
+## [Bundled plugins](#bundled-plugins)Copy Anchor Link
 
 A plugin can ship in-tree at `apps/desktop/src/plugins/<id>/plugin.tsx` (default export a `HermesPlugin`). It's discovered by `discoverBundledPlugins()` at boot — no import, no registry edit — and shares the exact inventory + live enable/disable contract as a disk plugin. The two differences:
 
@@ -1863,13 +2176,13 @@ A plugin can ship in-tree at `apps/desktop/src/plugins/<id>/plugin.tsx` (default
 
 No desktop plugins ship in the core tree today; the shipped app stays uncluttered and demos live in the [`hermes-example-plugins`](https://github.com/NousResearch/hermes-example-plugins) companion repo.
 
-## Security model
+## [Security model](#security-model)Copy Anchor Link
 
 A loaded plugin is evaluated as ESM in the renderer realm with **full app authority** — the React singleton, the whole SDK (`host.request` gateway RPC, `ctx.rest`, storage, `navigate`) and the `window.hermesDesktop` native bridge (files, git, terminal, installs). The isolation the loader provides is **error isolation only**: a plugin can't crash the app (contributions are error-bounded, listeners isolated, a throwing `register()` is rolled back and reported on the plugin's row), but it can do anything the app can. Plugin storage namespaces are a convention, not a wall.
 
 This is acceptable for **local** sources — a disk file can already run code on your machine — which is why the disk door only loads local files you (or your agent) wrote. For [catalog](/docs/user-guide/features/plugin-catalog#trust-model) installs the trust comes from admission — a human reviewed the exact pinned commit — backed by two tripwires: the `desktop surface` lint at admission and the loader's import allowlist (`@hermes/plugin-sdk` and `react*` only; a static or dynamic `import` of anything else, including `https:` URLs, fails the load). Neither is a sandbox. Doors that touch user data outside the app are gated on top of that: `ctx.preview.executeJavaScript` needs a declared capability and the user's per-origin consent ([Preview page scripts](#preview-page-scripts)). File access follows the same rule: a catalog plugin should read and write through [`ctx.files`](#plugin-files), not the raw `window.hermesDesktop` file bridge. `ctx.files` is enforced in the main process, so a plugin that uses it (or untrusted text it handles, such as a note name from the model) cannot leave the folders the user granted; the raw bridge has no such limit, which is why catalog review asks for `ctx.files`. A future remote-source door will need a real boundary (iframe/worker + CSP + capability gating) before it can land; do not treat this pipeline as a trust boundary.
 
-## Pitfalls
+## [Pitfalls](#pitfalls)Copy Anchor Link
 
 -   **JSX won't parse in a disk plugin.** The file loads uncompiled — use `jsx()` / `jsxs()` (or `React.createElement`), not JSX syntax. (Bundled plugins are built, so JSX is fine there.)
 -   **Only three specifiers resolve:** `@hermes/plugin-sdk`, `react`, `react/jsx-runtime`. Any other import surfaces an up-front load error.
@@ -1883,9 +2196,9 @@ This is acceptable for **local** sources — a disk file can already run code on
 -   **One id, one file.** Two folders exporting the same `id` (a standalone install beside a unified-package copy) load first-wins in folder-name order; the later one shows `duplicate id` on its own row in Capabilities ▸ Plugins.
 -   **`ctx.socket` is a no-op on OAuth remotes.** Always have a polling fallback.
 
-## Reference
+## [Reference](#reference)Copy Anchor Link
 
-### SDK exports at a glance
+### [SDK exports at a glance](#sdk-exports-at-a-glance)Copy Anchor Link
 
 Category
 
@@ -1921,15 +2234,15 @@ UI kit
 
 Helpers
 
-`cn`, `icons`, `haptic`, `useI18n`, `profileColor`, `profileColorSoft`, `relativeTime`, `fmtDateTime`, `fmtDayTime`, `coarseElapsed`, `evaluateRuntimeReadiness`, `catalogProviderMatches`, `PROFILE_ID_ARG_RE` (the profile-id grammar)
+`cn`, `icons`, `haptic`, `useActiveComposerClaim` (with the `ComposerFeature` / `ComposerInsertMode` types), `useSurfaceDictation`, `DictationStrip`, `OVERLAY_SURFACE_SELECTOR`, `isEditableTarget`, `isImeComposing`, `useI18n` (strings plus language-config `isLoadingConfig` / `configLoadError`), `useI18nConfigStatus` (just those two status fields), `profileColor`, `profileColorSoft`, `relativeTime`, `fmtDateTime`, `fmtDayTime`, `coarseElapsed`, `evaluateRuntimeReadiness`, `catalogProviderMatches`, `PROFILE_ID_ARG_RE` (the profile-id grammar)
 
 The canonical, always-current export list is `apps/desktop/src/sdk/index.ts`.
 
-### Agents: the `hermes-desktop-plugins` skill
+### [Agents: the `hermes-desktop-plugins` skill](#agents-the-hermes-desktop-plugins-skill)Copy Anchor Link
 
 When an agent writes a desktop plugin, it should load the bundled **`hermes-desktop-plugins`** skill — it carries the same contract as this page in agent-facing form, with a ready-to-copy `templates/plugin.js`. This page is the human/developer reference; the skill is the working checklist.
 
-## Troubleshooting
+## [Troubleshooting](#troubleshooting)Copy Anchor Link
 
 **My plugin doesn't appear.** Confirm the file is at `$HERMES_HOME/desktop-plugins/<id>/plugin.js` and the folder name matches the export `id`. Run ⌘K → **Reload desktop plugins**. Check the app for an error toast naming the failure, and tail `hermes logs gui -f`.
 
@@ -1942,3 +2255,7 @@ When an agent writes a desktop plugin, it should load the bundled **`hermes-desk
 **`ctx.socket` never fires.** On an OAuth remote it's a no-op by design — use your polling fallback. Otherwise verify the backend exposes the matching `@router.websocket(...)` route under its namespace.
 
 **Colors look wrong after a theme switch.** You hardcoded a color. Replace it with a `var(--ui-*)` theme variable.
+
+[Edit on GitHub](https://github.com/NousResearch/hermes-agent/edit/main/apps/docs/content/en/developer-guide/desktop-plugin-sdk.md)
+
+Last updated on

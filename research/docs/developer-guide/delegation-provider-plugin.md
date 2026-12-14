@@ -1,14 +1,18 @@
-# Delegation Provider Plugins
+# Delegation Provider PluginsCopy Anchor Link
 
 **Source:** https://hermes-agent.nousresearch.com/docs/developer-guide/delegation-provider-plugin
 
-A delegation provider decides **how each `delegate_task` task becomes a child run**: which model, provider, endpoint and reasoning effort the subagent uses, or which Hermes profile it runs as. It can also add per-task parameters to the `delegate_task` schema, such as an enum of profile names or of titled model options, so the model picks a route per task.
+Copy MarkdownOpen in AI
+
+A delegation provider decides **how each `delegate_task` task becomes a child run**: which model, provider, endpoint and reasoning effort the subagent uses, or which Hermes agent it runs as. It can also add per-task parameters to the `delegate_task` schema, such as an enum of agent names or of titled model options, so the model picks a route per task.
 
 Hermes core keeps the whole subagent lifecycle: spawning, isolation, leaf/orchestrator roles, depth limits, concurrency, background completion units, stop fan-out, result assembly, `output_schema` validation and progress. A provider only answers "which route does this task take".
 
 The active provider is `delegation.backend` in `config.yaml`; a provider's own settings live under `delegation.backends.<backend name>`. The `default` strategy is today's behaviour: every child follows the `delegation` section (`delegation.provider`, `delegation.model`, `delegation.base_url`, ...), or inherits the parent's route when those are empty. It is itself a plugin, the bundled `plugins/delegation/default/` (`kind: backend`, always loaded), registered through the same `ctx.register_delegation_provider()` seam as yours; it is also the smallest complete example. A configured backend that is not installed or reports unavailable **fails closed**: `delegate_task` returns a tool error naming the backend and the fix, no child starts, and its schema parameters are absent. `/delegation` switches the backend (`agent.delegation_backends`, below).
 
-## Skeleton
+## [Skeleton](#skeleton)Copy Anchor Link
+
+Copy Text
 
 ```
 # ~/.hermes/plugins/delegation-tiers/__init__.py
@@ -44,12 +48,16 @@ def register(ctx):
     ctx.register_delegation_provider(Tiers())
 ```
 
+Copy Text
+
 ```
 # plugin.yaml
 name: delegation-tiers
 version: 1.0.0
 description: Pick a model tier per subagent.
 ```
+
+Copy Text
 
 ```
 # config.yaml
@@ -61,13 +69,15 @@ delegation:
         - {name: quick, description: Lookups and summaries., provider: openrouter, model: google/gemini-3-flash-preview}
 ```
 
+Copy Text
+
 ```
 hermes plugins enable delegation-tiers
 ```
 
-## The interface
+## [The interface](#the-interface)Copy Anchor Link
 
-`DelegationProvider` (`agent/delegation_provider.py`) subclasses the shared `ProviderBase`. Every method receives `config`, the `delegation` section of the active profile's `config.yaml`: `dict(config)` is the default route, and `self.settings(config)` is your backend's own block, `delegation.backends.<name>` (empty when unset). Keep your settings there, never beside the core `delegation` keys.
+`DelegationProvider` (`agent/delegation_provider.py`) subclasses the shared `ProviderBase`. Every method receives `config`, the `delegation` section of the active agent's `config.yaml`: `dict(config)` is the default route, and `self.settings(config)` is your backend's own block, `delegation.backends.<name>` (empty when unset). Keep your settings there, never beside the core `delegation` keys.
 
 Member
 
@@ -111,26 +121,28 @@ inherited
 
 `delegation.backends.<name>` as a mapping (empty when unset). Do not override.
 
-### Routes
+### [Routes](#routes)Copy Anchor Link
 
 A route is a dict with any of:
 
 -   `model`, `provider`, `base_url`, `api_key`, `api_mode`, `request_overrides`, `reasoning_effort`, `fallback_providers`: shaped exactly like the `delegation` section and resolved by the same credential resolver. An empty route inherits the parent's route; `dict(config)` is the default route. A `reasoning_effort` that is not a known level (`none`, `minimal`, `low`, `medium`, `high`, `xhigh`, ...) refuses the task with a tool error instead of falling back to the parent's level; the `delegation.reasoning_effort` value itself keeps its usual warn-and-inherit rule.
 -   `service_tier`: `normal`, `fast` or `ultrafast`. Core checks it against the resolved route with the same gates as `/fast` (and, for `ultrafast`, the signed-in Codex account's catalog). A tier the route does not offer refuses the task; otherwise it applies to that child only and is re-applied after the child is built, so a custom provider's `extra_body` cannot restore another tier.
--   `profile`: the name of a Hermes profile. The child runs **as that profile**: its `config.yaml`, primary model and credentials (a `model.default` alias or named provider resolves exactly as at CLI startup), credential pool, fallback chain, reasoning (`agent.reasoning_effort` and `agent.reasoning_overrides`), skills, `SOUL.md` and terminal policy. Core binds that profile's scope (HERMES\_HOME override, secret scope, multiplex semantics, terminal policy) around the child's construction, its credential lease and every conversation turn, the same binding a multiplexed gateway applies to a routed turn, so a secret missing from the target profile is never read from the launching profile's environment. The child's transcript stays in the launching profile's session database (it is the parent's work) and it keeps the parent's toolset. Other route keys are ignored on a profile route.
--   `label`: short text identifying the route (an option title, a profile name).
+-   `profile`: the name of a Hermes agent. The child runs **as that agent**: its `config.yaml`, primary model and credentials (a `model.default` alias or named provider resolves exactly as at CLI startup), credential pool, fallback chain, reasoning (`agent.reasoning_effort` and `agent.reasoning_overrides`), skills, `SOUL.md` and terminal policy. Core binds that agent's scope (HERMES\_HOME override, secret scope, multiplex semantics, terminal policy) around the child's construction, its credential lease and every conversation turn, the same binding a multiplexed gateway applies to a routed turn, so a secret missing from the target agent is never read from the launching agent's environment. The child's transcript stays in the launching agent's session database (it is the parent's work) and it keeps the parent's toolset. Other route keys are ignored on an agent route.
+-   `label`: short text identifying the route (an option title, an agent name).
 
-Unknown keys are dropped. On a profile route, `service_tier` and `reasoning_effort` are ignored too.
+Unknown keys are dropped. On an agent route, `service_tier` and `reasoning_effort` are ignored too.
 
-A non-profile route without `fallback_providers` of its own gets `delegation.fallback_providers`; return `"fallback_providers": []` to disable fallback for a route. A profile route keeps its profile's chain.
+A non-agent route without `fallback_providers` of its own gets `delegation.fallback_providers`; return `"fallback_providers": []` to disable fallback for a route. An agent route keeps its agent's chain.
 
-### Refusals are per task
+### [Refusals are per task](#refusals-are-per-task)Copy Anchor Link
 
 A `DelegationRouteError` from `route_task`, a parameter your backend did not declare, a value outside your parameter's `enum`, an unknown `reasoning_effort`, a tier the route does not offer, or a credential the route cannot resolve refuses **that task only**: no child is built for it, its result entry is `{"status": "error", "error": "<your message>", "route": {"backend": "<name>", "refused": true}}`, and the other tasks run. A background call lists refused entries under `refused` in its dispatch payload. The call is a tool error only when every task is refused.
 
-### Result `route`
+### [Result `route`](#result-route)Copy Anchor Link
 
 Every result entry of a task routed by a non-default backend carries `route`: the backend, the label (when set), and what the child actually ran on, read off the child when its result is assembled:
+
+Copy Text
 
 ```
 "route": {"backend": "model_map", "label": "deep", "provider": "openai-codex", "model": "gpt-6-astra",
@@ -139,7 +151,7 @@ Every result entry of a task routed by a non-default backend carries `route`: th
 
 `reasoning_effort` is `null` when the provider's default applies; `fallback_activated: true` is added when a fallback provider took over. The `default` backend's children leave the result entry unchanged.
 
-## Picker metadata and switching backends
+## [Picker metadata and switching backends](#picker-metadata-and-switching-backends)Copy Anchor Link
 
 `display_name` and `summary` (one user-facing line; never shown to the model) label your backend in pickers such as `/delegation`. A plugin uses `ctx.delegation_backends` (same methods; `list_backends()` returns plain dicts). It is a host remote facade, so under `plugins.isolation: host` it acts on the Hermes process, not the plugin host. Core code calls `agent.delegation_backends` directly:
 
@@ -153,11 +165,13 @@ Does
 
 `set_global_backend(name, *, session_key="", apply_now=False)`
 
-Write `delegation.backend` to the active profile's `config.yaml`. `apply_now=True` also rebuilds the tool list of the session `session_key` names at its next turn. Raises `PermissionError` on a package-manager-managed install, and `ValueError` with the reason for a backend that cannot run (or `apply_now` without a `session_key`); nothing is written then.
+Write `delegation.backend` to the active agent's `config.yaml`. `apply_now=True` also rebuilds the tool list of the session `session_key` names at its next turn. Raises `PermissionError` on a package-manager-managed install, and `ValueError` with the reason for a backend that cannot run (or `apply_now` without a `session_key`); nothing is written then.
 
 A plugin command that edits model routes can reuse the interactive model picker under its own heading: `hermes_cli.auth_model_picker.prompt_model_selection(model_ids, current_model="", title="Select the model for this route:")` returns the chosen model id, or `None` when cancelled.
 
 `session_key` is the `session_key` a plugin command handler receives. A session routes on the backend its `delegate_task` schema (your parameters) was built from: core captures it with the session's tools and pins it with them to the session row, so a fresh agent continuing the session (gateway, `--resume`) restores both. The schema is part of the cached prompt, so a save, or a hand edit of `delegation.backend`, changes nothing in a running session and applies from its next session (`/new`). `apply_now=True` (what `/delegation <backend> --now` passes) rebuilds that session's tools at its next turn instead, and routing moves with them: one prompt-cache break by the user's choice, the same opt-in as `/skills install --now`. Context compression rebuilds the tools anyway and picks up the saved backend. A task carrying a parameter its session's backend does not declare (a model inventing one) is refused alone, never dropped and run on the default route:
+
+Copy Text
 
 ```
 Task 0: the delegation backend is 'profile_routes', which does not take 'option' (declared by 'model_map'), so
@@ -168,14 +182,18 @@ session with /new.
 
 A parameter no installed backend declares is refused the same way, with "Resend it without ..." first.
 
-## Prompt caching
+## [Prompt caching](#prompt-caching)Copy Anchor Link
 
 The `delegate_task` definition, including your parameters and description, is built once when a session's tool list is assembled. `task_parameters` and `description` must be deterministic for a given `config`: same config, same bytes. Never derive them from the clock, the network or anything that changes during a conversation.
 
-## Process isolation
+## [Process isolation](#process-isolation)Copy Anchor Link
 
 Every argument and return value is plain JSON, so a provider runs unchanged under `plugins.isolation: host`: Hermes holds a proxy that subclasses `DelegationProvider` and every call runs in the plugin host process.
 
-## Testing
+## [Testing](#testing)Copy Anchor Link
 
-Load the plugin through the real discovery path against a temporary `HERMES_HOME` whose `config.yaml` sets `plugins.enabled`, `delegation.backend` and `delegation.backends.<name>`, then assert on behaviour: the `delegate_task` definition from `tools.registry.registry.get_definitions({"delegate_task"})` carries your parameter, and `tools.delegate_tool.delegate_task(...)` hands each child the route you chose. `tests/tools/test_delegation_backends.py` in the Hermes repo is a complete example.
+Load the plugin through the real discovery path against a temporary `HERMES_HOME` whose `config.yaml` sets `plugins.enabled`, `delegation.backend` and `delegation.backends.<name>`, then assert on behaviour: the `delegate_task` definition from `tools.registry.registry.get_definitions({"delegate_task"})` carries your parameter, and `agent.subagents.spawn.delegate_task(...)` hands each child the route you chose. `tests/tools/test_delegation_backends.py` in the Hermes repo is a complete example.
+
+[Edit on GitHub](https://github.com/NousResearch/hermes-agent/edit/main/apps/docs/content/en/developer-guide/delegation-provider-plugin.md)
+
+Last updated on

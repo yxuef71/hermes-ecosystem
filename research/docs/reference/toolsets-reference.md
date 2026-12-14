@@ -1,10 +1,12 @@
-# Toolsets Reference
+# Toolsets ReferenceCopy Anchor Link
 
 **Source:** https://hermes-agent.nousresearch.com/docs/reference/toolsets-reference
 
+Copy MarkdownOpen in AI
+
 Toolsets are named bundles of tools that control what the agent can do. They're the primary mechanism for configuring tool availability per platform, per session, or per task.
 
-## How Toolsets Work
+## [How Toolsets Work](#how-toolsets-work)Copy Anchor Link
 
 Every tool belongs to exactly one toolset. When you enable a toolset, all tools in that bundle become available to the agent. Toolsets come in three kinds:
 
@@ -12,9 +14,11 @@ Every tool belongs to exactly one toolset. When you enable a toolset, all tools 
 -   **Composite** — Combines multiple core toolsets for a common scenario (e.g., `debugging` bundles file, terminal, and web tools)
 -   **Platform** — A complete tool configuration for a specific deployment context (e.g., `hermes-cli` is the default for interactive CLI sessions)
 
-## Configuring Toolsets
+## [Configuring Toolsets](#configuring-toolsets)Copy Anchor Link
 
-### Per-session (CLI)
+### [Per-session (CLI)](#per-session-cli)Copy Anchor Link
+
+Copy Text
 
 ```
 hermes chat --toolsets web,file,terminal
@@ -22,7 +26,9 @@ hermes chat --toolsets debugging        # composite — expands to file + termin
 hermes chat --toolsets all              # everything
 ```
 
-### Per-platform (config.yaml)
+### [Per-platform (config.yaml)](#per-platform-configyaml)Copy Anchor Link
+
+Copy Text
 
 ```
 toolsets:
@@ -30,7 +36,9 @@ toolsets:
   # - hermes-telegram   # override for Telegram gateway
 ```
 
-### Interactive management
+### [Interactive management](#interactive-management)Copy Anchor Link
+
+Copy Text
 
 ```
 hermes tools                            # curses UI to enable/disable per platform
@@ -38,13 +46,15 @@ hermes tools                            # curses UI to enable/disable per platfo
 
 Or in-session:
 
+Copy Text
+
 ```
 /tools list
 /tools disable browser
 /tools enable discord
 ```
 
-## Core Toolsets
+## [Core Toolsets](#core-toolsets)Copy Anchor Link
 
 Toolset
 
@@ -74,7 +84,7 @@ Run Python scripts that call Hermes tools programmatically.
 
 `manage_connections`
 
-Connect the user to apps: managed connector accounts through the Nous gateway, and local MCP servers from the catalog. It can add a second named account of an app and rename accounts. On the desktop every action is a card that blocks until the user settles it; off the desktop managed actions return a connect link per app.
+Connect the user to apps: managed connector accounts through the Nous gateway, and MCP servers already configured in `mcp_servers`. It can add a second named account of an app and rename accounts. On the desktop every action is a card that blocks until the user settles it; off the desktop managed actions return a connect link per app.
 
 `coding`
 
@@ -104,13 +114,13 @@ Spawn isolated subagent instances for parallel work.
 
 `discord`
 
-Core Discord text/embed/DM actions (gateway-only). Active on the `hermes-discord` toolset.
+Core Discord text/embed/DM actions (gateway-only). Active on the `hermes-discord` toolset. Not a user switch: `hermes tools` and the Desktop/dashboard toolset lists leave it out.
 
 `discord_admin`
 
 `discord_admin`
 
-Discord moderation (bans, role changes, channel management). Active on the `hermes-discord` toolset; requires the bot to hold the relevant Discord permissions.
+Discord moderation (bans, role changes, channel management). Active on the `hermes-discord` toolset; requires the bot to hold the relevant Discord permissions. Not a user switch, like `discord`.
 
 `file`
 
@@ -128,7 +138,7 @@ Background desktop control via cua-driver — does not steal cursor/focus. Works
 
 (varies)
 
-Runtime tools exposed by the active context-engine plugin (empty until a plugin populates it).
+Runtime tools exposed by the active context-engine plugin (empty until a plugin populates it). On whenever `context.engine` names a plugin engine; it is not a switch, so choose the engine instead (`hermes plugins`, or the agent's Memory & Context page in Desktop).
 
 `image_gen`
 
@@ -146,7 +156,7 @@ Text-to-video and image-to-video via plugin-registered backends (xAI Grok-Imagin
 
 `kanban_attach`, `kanban_attach_url`, `kanban_attachments`, `kanban_block`, `kanban_comment`, `kanban_complete`, `kanban_create`, `kanban_heartbeat`, `kanban_link`, `kanban_list`, `kanban_request_changes`, `kanban_request_review`, `kanban_show`, `kanban_unblock`
 
-Multi-agent coordination tools. Registered for dispatcher-spawned task workers (`HERMES_KANBAN_TASK`) and for platforms whose saved selection lists `kanban` (`hermes tools enable kanban --platform <p>`; the `all`/`*` wildcard does **not** enable it). Workers mark tasks done, request first-class review, block, heartbeat, comment, and create/link follow-up tasks; orchestrator profiles additionally get board-routing tools like list/unblock. `delegate_task` children are not Kanban run owners: their schema strips/disables this toolset and runtime guards reject direct board mutations, even if parent `HERMES_KANBAN_*` env vars are present.
+Multi-agent coordination tools. Registered for dispatcher-spawned task workers (`HERMES_KANBAN_TASK`) and for platforms whose saved selection lists `kanban` (`hermes tools enable kanban --platform <p>`; the `all`/`*` wildcard does **not** enable it). Workers mark tasks done, request first-class review, block, heartbeat, comment, and create/link follow-up tasks; orchestrator agents additionally get board-routing tools like list/unblock. `delegate_task` children are not Kanban run owners: their schema strips/disables this toolset and runtime guards reject direct board mutations, even if parent `HERMES_KANBAN_*` env vars are present.
 
 `memory`
 
@@ -170,7 +180,7 @@ Create and switch desktop [Projects](/docs/user-guide/cli) (named, multi-folder 
 
 `manage_catalog`
 
-Search the plugin catalog and skills hub, and install items through the approval card into this chat's profile. Enabled for sessions whose source is the desktop app, whichever backend it's connected to (local, SSH, URL, or Hermes Cloud). Never present on CLI, TUI, messaging, or cron sessions, even when a config list names it. `all` does not include it. Deferred behind `tool_search` by default. Remove it with `agent.disabled_toolsets: [catalog]`.
+Search the plugin catalog and skills hub, and install items through the approval card into this chat's agent. Enabled for sessions whose source is the desktop app, whichever backend it's connected to (local, SSH, URL, or Hermes Cloud). Never present on CLI, TUI, messaging, or cron sessions, even when a config list names it. `all` does not include it. Deferred behind `tool_search` by default. Remove it with `agent.disabled_toolsets: [catalog]`.
 
 `safe`
 
@@ -238,7 +248,7 @@ Web search and page content extraction.
 
 Read-only public X discovery via xAI's built-in `x_search` Responses tool. Use the `xurl` skill for authenticated X API reads and account actions. Off by default; opt in via `hermes tools`. Schema only registered when xAI credentials (SuperGrok OAuth or `XAI_API_KEY`) are configured.
 
-## Platform Toolsets
+## [Platform Toolsets](#platform-toolsets)Copy Anchor Link
 
 Platform toolsets define the complete tool configuration for a deployment target. Most messaging platforms use the same set as `hermes-cli`:
 
@@ -312,11 +322,13 @@ Internal gateway orchestrator toolset — union of every `hermes-<platform>` too
 
 Platforms provided by plugins get an implicit `hermes-<platform>` bundle that is not part of `hermes-gateway`. For example, `hermes-homeassistant`, `hermes-yuanbao`, `hermes-dingtalk`, `hermes-feishu`, `hermes-wecom` / `hermes-wecom-callback`, `hermes-weixin` and `hermes-qqbot` still resolve once the `homeassistant` / `yuanbao` / `dingtalk` / `feishu` / `wecom` / `weixin` / `qqbot` catalog plugin is installed (`weixin` is installed by default), but they are no longer built-in toolsets.
 
-## Dynamic Toolsets
+## [Dynamic Toolsets](#dynamic-toolsets)Copy Anchor Link
 
-### MCP server toolsets
+### [MCP server toolsets](#mcp-server-toolsets)Copy Anchor Link
 
 Each configured MCP server generates a `mcp-<server>` toolset at runtime. For example, if you configure a `github` MCP server, a `mcp-github` toolset is created containing all tools that server exposes.
+
+Copy Text
 
 ```
 # config.yaml
@@ -330,13 +342,15 @@ This creates a `mcp-github` toolset you can reference in `--toolsets` or platfor
 
 In `platform_toolsets.<platform>`, a list that names no MCP server gets every enabled server, a list that names servers gets only those, and `no_mcp` drops them all. An explicitly empty list (`email: []`) gets no MCP servers.
 
-### Plugin toolsets
+### [Plugin toolsets](#plugin-toolsets)Copy Anchor Link
 
 Plugins can register their own toolsets via `ctx.register_tool()` during plugin initialization. These appear alongside built-in toolsets and can be enabled/disabled the same way.
 
-### Custom toolsets
+### [Custom toolsets](#custom-toolsets)Copy Anchor Link
 
 Define custom toolsets in `config.yaml` to create project-specific bundles:
+
+Copy Text
 
 ```
 toolsets:
@@ -350,7 +364,7 @@ custom_toolsets:
     - vision
 ```
 
-### Wildcards
+### [Wildcards](#wildcards)Copy Anchor Link
 
 -   `all` or `*` — expands to every registered toolset (built-in + dynamic + plugin)
 
@@ -359,8 +373,12 @@ A handful of tools have an additional availability check on top of toolset membe
 -   **Capability-gated** tools (browser, `computer_use`, `code_execution`, cronjob) appear only when their backend/credential prerequisite is configured.
 -   **Workflow-gated** tools — the `kanban` toolset — are deliberately opt-in. `all`/`*` does **not** enable kanban; you must list `kanban` explicitly (or be a dispatcher-spawned worker with `HERMES_KANBAN_TASK` set). Kanban tools mutate shared board state, so they stay off by default even under `all`.
 
-## Relationship to `hermes tools`
+## [Relationship to `hermes tools`](#relationship-to-hermes-tools)Copy Anchor Link
 
 The `hermes tools` command provides a curses-based UI for toggling individual tools on or off per platform. This operates at the tool level (finer than toolsets) and persists to `config.yaml`. Disabled tools are filtered out even if their toolset is enabled.
 
 See also: [Tools Reference](/docs/reference/tools-reference) for the complete list of individual tools and their parameters.
+
+[Edit on GitHub](https://github.com/NousResearch/hermes-agent/edit/main/apps/docs/content/en/reference/toolsets-reference.md)
+
+Last updated on

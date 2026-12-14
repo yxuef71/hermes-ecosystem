@@ -1,6 +1,8 @@
-# Nix & NixOS Setup
+# Nix & NixOS SetupCopy Anchor Link
 
 **Source:** https://hermes-agent.nousresearch.com/docs/getting-started/nix-setup
+
+Copy MarkdownOpen in AI
 
 Tier 2 platform
 
@@ -48,9 +50,11 @@ The `curl | bash` installer manages Python, Node, and dependencies itself. The N
 
 **For NixOS module users**, the entire lifecycle is different: configuration lives in `configuration.nix`, secrets go through sops-nix/agenix, the service is a systemd unit, and CLI config commands are blocked. You manage hermes the same way you manage any other NixOS service.
 
-## Runtime pins
+## [Runtime pins](#runtime-pins)Copy Anchor Link
 
 PM's tool lock is also a Nix build input. `nix/npm-pinned.nix` reads the npm pin, and `nix/pm-packages.nix` exposes matching archives as `pm-NAME` derivations:
+
+Copy Text
 
 ```
 nix build .#pm-ripgrep
@@ -62,16 +66,18 @@ These outputs unpack the pinned archives. They are not the complete Hermes wrapp
 
 Native Nix evaluation and builds remain CI gates. Update through Nix. Do not repair a Nix store path with pip.
 
-## Prerequisites
+## [Prerequisites](#prerequisites)Copy Anchor Link
 
 -   **Nix with flakes enabled** — [Determinate Nix](https://install.determinate.systems) recommended (enables flakes by default)
 -   **API keys** for the services you want to use (at minimum: an OpenRouter or Anthropic key)
 
 * * *
 
-## Quick Start (Any Nix User)
+## [Quick Start (Any Nix User)](#quick-start-any-nix-user)Copy Anchor Link
 
 No clone needed. Nix fetches, builds, and runs everything:
+
+Copy Text
 
 ```
 # Run the desktop app
@@ -100,6 +106,8 @@ The `default` package adds ~700 MB to the closure. If you only need messaging pl
 
 **Running from a local clone**
 
+Copy Text
+
 ```
 git clone https://github.com/NousResearch/hermes-agent.git
 cd hermes-agent
@@ -109,7 +117,7 @@ hermes-checkout setup
 
 * * *
 
-## NixOS Module
+## [NixOS Module](#nixos-module)Copy Anchor Link
 
 The flake exports `nixosModules.default` — a full NixOS service module that declaratively manages user creation, directories, config generation, secrets, documents, and service lifecycle.
 
@@ -117,7 +125,9 @@ note
 
 This module needs NixOS. Hermes is an agent for one person. If you want an agent for one person and not a system service, use the [Home Manager module](#home-manager-module). That module runs on NixOS and on each other system that Home Manager supports.
 
-### Add the Flake Input
+### [Add the Flake Input](#add-the-flake-input)Copy Anchor Link
+
+Copy Text
 
 ```
 # /etc/nixos/flake.nix (or your system flake)
@@ -139,7 +149,9 @@ This module needs NixOS. Hermes is an agent for one person. If you want an agent
 }
 ```
 
-### Minimal Configuration
+### [Minimal Configuration](#minimal-configuration)Copy Anchor Link
+
+Copy Text
 
 ```
 # configuration.nix
@@ -159,9 +171,13 @@ Secrets are required
 
 The `environmentFiles` line above assumes you have [sops-nix](https://github.com/Mic92/sops-nix) or [agenix](https://github.com/ryantm/agenix) configured. The file should contain at least one LLM provider key (e.g., `OPENROUTER_API_KEY=sk-or-...`). See [Secrets Management](#secrets-management) for full setup. If you don't have a secrets manager yet, you can use a plain file as a starting point — just ensure it's not world-readable:
 
+Copy Text
+
 ```
 echo "OPENROUTER_API_KEY=sk-or-your-key" | sudo install -m 0600 -o hermes /dev/stdin /var/lib/hermes/env
 ```
+
+Copy Text
 
 ```
 services.hermes-agent.environmentFiles = [ "/var/lib/hermes/env" ];
@@ -171,7 +187,7 @@ addToSystemPackages
 
 Setting `addToSystemPackages = true` does two things: puts the `hermes` CLI on your system PATH **and** sets `HERMES_HOME` system-wide so the interactive CLI shares state (sessions, skills, cron) with the gateway service. Without it, running `hermes` in your shell creates a separate `~/.hermes/` directory.
 
-### Container-aware CLI
+### [Container-aware CLI](#container-aware-cli)Copy Anchor Link
 
 info
 
@@ -180,9 +196,14 @@ When `container.enable = true` and `addToSystemPackages = true`, **every** `herm
 -   The routing is transparent: `hermes chat`, `hermes sessions list`, `hermes --version`, etc. all exec into the container under the hood
 -   All CLI flags are forwarded as-is
 -   If the container isn't running, the CLI retries briefly (5s with a spinner for interactive use, 10s silently for scripts) then fails with a clear error — no silent fallback
--   For developers working on the hermes codebase, set `HERMES_DEV=1` to bypass container routing and run the local checkout directly
+-   For developers working on the hermes codebase, set `HERMES_DEV=1` in the shell that runs `hermes` (a `HERMES_DEV` line in `$HERMES_HOME/.env` is ignored for routing) to bypass container routing and run the local checkout directly
+-   The host CLI only routes through `docker` or `podman`, found on the `PATH` it was started with; a `.container-mode` file naming anything else stops the command with an error
+
+The module also writes a root-owned copy of the routing file to `/etc/hermes/container-mode`, a regular `root:root` `0644` file outside anything the container mounts. Its `hermes_home=` line names the service's Hermes home (`<stateDir>/.hermes`). The copy in `$HERMES_HOME/.container-mode` sits in the state directory, which the container can write. For a command whose Hermes home is that home, a profile under its `profiles/`, or a link to it (such as the `container.hostUsers` `~/.hermes`), the host CLI reads only the `/etc` copy: a home copy that is missing or edited does not change where commands go, and neither do `HOME` or `HERMES_DATA_DIR_SUFFIX` lines in that home's `.env`, also when a launch `HERMES_HOME` is spelled with `~` or `$HOME`. A link left at `<stateDir>/.hermes` itself does not bring the home it points to, or that home's profiles, into the `/etc` copy's scope. On the `/etc` route, the CLI forwards an explicit selection as `--profile <id>`. For a named profile selected through `HERMES_HOME` or the active profile setting, it passes `-e HERMES_HOME=/data/.hermes/profiles/<id>` to the container runtime. Profile IDs are validated against `PROFILE_ID_RE`; no host path is forwarded. Any other Hermes home is routed by its own `.container-mode` as before. `HERMES_DEV=1` at launch still bypasses routing. If the `/etc` copy is a link, is not owned by root, is writable by anyone but root, or has no absolute `hermes_home=`, the CLI stops with an error and does not fall back to the home copy or run natively. Don't bind-mount `/etc/hermes` into the container through `container.extraVolumes`.
 
 Set `container.hostUsers` to create a `~/.hermes` symlink to the service state directory, so the host CLI and the container share sessions, config, and memories:
+
+Copy Text
 
 ```
 services.hermes-agent = {
@@ -196,6 +217,8 @@ Users listed in `hostUsers` are automatically added to the `hermes` group for fi
 
 **Podman users:** The NixOS service runs the container as root. Docker users get access via the `docker` group socket, but Podman's rootful containers require sudo. Grant passwordless sudo for your container runtime:
 
+Copy Text
+
 ```
 security.sudo.extraRules = [{
   users = [ "your-username" ];
@@ -208,9 +231,11 @@ security.sudo.extraRules = [{
 
 The CLI auto-detects when sudo is needed and uses it transparently. Without this, you'll need to run `sudo hermes chat` manually.
 
-### Verify It Works
+### [Verify It Works](#verify-it-works)Copy Anchor Link
 
 After `nixos-rebuild switch`, check that the service is running:
+
+Copy Text
 
 ```
 # Check service status
@@ -224,7 +249,7 @@ hermes --version
 hermes config       # shows the generated config
 ```
 
-### Choosing a Deployment Mode
+### [Choosing a Deployment Mode](#choosing-a-deployment-mode)Copy Anchor Link
 
 The module supports two modes, controlled by `container.enable`:
 
@@ -264,6 +289,8 @@ Agent needs runtime package installation, mutable environment, experimental tool
 
 To enable container mode, add one line:
 
+Copy Text
+
 ```
 {
   services.hermes-agent = {
@@ -284,11 +311,13 @@ Scheduled cron jobs are launched in a transient `systemd-run --user --scope` so 
 
 * * *
 
-## Configuration
+## [Configuration](#configuration)Copy Anchor Link
 
-### Declarative Settings
+### [Declarative Settings](#declarative-settings)Copy Anchor Link
 
 The `settings` option accepts an arbitrary attrset that is rendered as `config.yaml`. It supports deep merging across multiple module definitions (via `lib.recursiveUpdate`), so you can split config across files:
+
+Copy Text
 
 ```
 # base.nix
@@ -316,6 +345,8 @@ Discovering available config keys
 Run `nix build .#configKeys && cat result` to see every leaf config key extracted from Python's `DEFAULT_CONFIG`. You can paste your existing `config.yaml` into the `settings` attrset — the structure maps 1:1.
 
 **Full example: all commonly customized settings**
+
+Copy Text
 
 ```
 { config, ... }: {
@@ -376,9 +407,11 @@ Run `nix build .#configKeys && cat result` to see every leaf config key extracte
 }
 ```
 
-### Escape Hatch: Bring Your Own Config
+### [Escape Hatch: Bring Your Own Config](#escape-hatch-bring-your-own-config)Copy Anchor Link
 
 If you'd rather manage `config.yaml` entirely outside Nix, use `configFile`:
+
+Copy Text
 
 ```
 services.hermes-agent.configFile = /etc/hermes/config.yaml;
@@ -386,7 +419,7 @@ services.hermes-agent.configFile = /etc/hermes/config.yaml;
 
 This bypasses `settings` entirely — no merge, no generation. The file is copied as-is to `$HERMES_HOME/config.yaml` on each activation.
 
-### Customization Cheatsheet
+### [Customization Cheatsheet](#customization-cheatsheet)Copy Anchor Link
 
 Quick reference for the most common things Nix users want to customize:
 
@@ -500,7 +533,7 @@ Set the agent's working directory
 
 * * *
 
-## Secrets Management
+## [Secrets Management](#secrets-management)Copy Anchor Link
 
 Never put API keys in `settings` or `environment`
 
@@ -508,7 +541,9 @@ Values in Nix expressions end up in `/nix/store`, which is world-readable. Alway
 
 Both `environment` (non-secret vars) and `environmentFiles` (secret files) are merged into `$HERMES_HOME/.env` at activation time (`nixos-rebuild switch`). Hermes reads this file on every startup, so changes take effect with a `systemctl restart hermes-agent` — no container recreation needed.
 
-### sops-nix
+### [sops-nix](#sops-nix)Copy Anchor Link
+
+Copy Text
 
 ```
 {
@@ -526,6 +561,8 @@ Both `environment` (non-secret vars) and `environmentFiles` (secret files) are m
 
 The secrets file contains key-value pairs:
 
+Copy Text
+
 ```
 # secrets/hermes.yaml (encrypted with sops)
 hermes-env: |
@@ -534,7 +571,9 @@ hermes-env: |
     ANTHROPIC_API_KEY=sk-ant-...
 ```
 
-### agenix
+### [agenix](#agenix)Copy Anchor Link
+
+Copy Text
 
 ```
 {
@@ -546,9 +585,11 @@ hermes-env: |
 }
 ```
 
-### OAuth / Auth Seeding
+### [OAuth / Auth Seeding](#oauth--auth-seeding)Copy Anchor Link
 
 For platforms requiring OAuth (e.g., Discord), use `authFile` to seed credentials on first deploy:
+
+Copy Text
 
 ```
 {
@@ -563,11 +604,13 @@ The file is only copied if `auth.json` doesn't already exist (unless `authFileFo
 
 * * *
 
-## Documents
+## [Documents](#documents)Copy Anchor Link
 
 Hermes reads files from two directories. Thus there are two options. Use the option for the directory that the file must go into.
 
 `documents` installs into the **working directory** of the agent, which is `workingDirectory`. The agent reads its project context from that workspace:
+
+Copy Text
 
 ```
 {
@@ -588,6 +631,8 @@ The module refuses `documents` until you set `workingDirectory`. The default of 
 
 `hermesHomeFiles` installs into **`HERMES_HOME`**. Hermes reads the identity file and the memory files of the agent from that directory. `SOUL.md` and `memories/` work only from there. A `SOUL.md` in `documents` makes a workspace file. Hermes does not load that file as the identity:
 
+Copy Text
+
 ```
 {
   services.hermes-agent.hermesHomeFiles = {
@@ -603,11 +648,13 @@ Each value is a string or a path. A key in either option can contain subdirector
 
 * * *
 
-## MCP Servers
+## [MCP Servers](#mcp-servers)Copy Anchor Link
 
 The `mcpServers` option declaratively configures [MCP (Model Context Protocol)](https://modelcontextprotocol.io) servers. Each server uses either **stdio** (local command) or **HTTP** (remote URL) transport.
 
-### Stdio Transport (Local Servers)
+### [Stdio Transport (Local Servers)](#stdio-transport-local-servers)Copy Anchor Link
+
+Copy Text
 
 ```
 {
@@ -629,7 +676,9 @@ tip
 
 Environment variables in `env` values are resolved from `$HERMES_HOME/.env` at runtime. Use `environmentFiles` to inject secrets — never put tokens directly in Nix config.
 
-### HTTP Transport (Remote Servers)
+### [HTTP Transport (Remote Servers)](#http-transport-remote-servers)Copy Anchor Link
+
+Copy Text
 
 ```
 {
@@ -641,9 +690,11 @@ Environment variables in `env` values are resolved from `$HERMES_HOME/.env` at r
 }
 ```
 
-### HTTP Transport with OAuth
+### [HTTP Transport with OAuth](#http-transport-with-oauth)Copy Anchor Link
 
 Set `auth = "oauth"` for servers using OAuth 2.1. Hermes implements the full PKCE flow — metadata discovery, dynamic client registration, token exchange, and automatic refresh.
+
+Copy Text
 
 ```
 {
@@ -654,7 +705,7 @@ Set `auth = "oauth"` for servers using OAuth 2.1. Hermes implements the full PKC
 }
 ```
 
-Tokens are stored in `$HERMES_HOME/mcp-tokens/<server-name>.json` and persist across restarts and rebuilds.
+OAuth state persists across restarts and Nix rebuilds as long as the Hermes home directory is preserved. OAuth JSON state is stored in the active profile's `$HERMES_HOME/mcp-tokens/` directory (`~/.hermes/mcp-tokens/` for the default profile): `<server>.json` stores tokens, `<server>.client.json` stores client registration, and `<server>.meta.json` stores discovered authorization-server metadata, including the token endpoint. Here `<server>` is the sanitized server name used for filenames. Files are created as needed; internal lock, marker, or backup files may also be present.
 
 **Initial OAuth authorization on headless servers**
 
@@ -662,30 +713,45 @@ The first OAuth authorization requires a browser-based consent flow. In a headle
 
 **Option A: Interactive bootstrap** — run the flow once via `docker exec` (container) or `sudo -u hermes` (native):
 
+Copy Text
+
 ```
 # Container mode
 docker exec -it hermes-agent \
   hermes mcp add my-oauth-server --url https://mcp.example.com/mcp --auth oauth
+docker exec -it hermes-agent hermes mcp login my-oauth-server
 
 # Native mode
 sudo -u hermes HERMES_HOME=/var/lib/hermes/.hermes \
   hermes mcp add my-oauth-server --url https://mcp.example.com/mcp --auth oauth
+sudo -u hermes HERMES_HOME=/var/lib/hermes/.hermes \
+  hermes mcp login my-oauth-server
 ```
 
 The container uses `--network=host`, so the OAuth callback listener on `127.0.0.1` is reachable from the host browser.
 
-**Option B: Pre-seed tokens** — complete the flow on a workstation, then copy tokens:
+**Option B: Pre-seed OAuth state.** Complete authorization on a workstation, then stop Hermes processes using that server before copying the existing JSON state files. The Bash example uses the workstation's `HERMES_HOME`, or the default profile when it is unset; the destination directory must already exist and be writable by your SSH account:
+
+Copy Text
 
 ```
 hermes mcp add my-oauth-server --url https://mcp.example.com/mcp --auth oauth
-scp ~/.hermes/mcp-tokens/my-oauth-server{,.client}.json \
-    server:/var/lib/hermes/.hermes/mcp-tokens/
+hermes mcp login my-oauth-server
+state_files=()
+for file in "${HERMES_HOME:-$HOME/.hermes}/mcp-tokens"/my-oauth-server{,.client,.meta,.client-binding}.json; do
+  if [ -f "$file" ]; then
+    state_files+=("$file")
+  fi
+done
+scp "${state_files[@]}" server:/var/lib/hermes/.hermes/mcp-tokens/
 # Ensure: chown hermes:hermes, chmod 0600
 ```
 
-### Sampling (Server-Initiated LLM Requests)
+### [Sampling (Server-Initiated LLM Requests)](#sampling-server-initiated-llm-requests)Copy Anchor Link
 
 Some MCP servers can request LLM completions from the agent:
+
+Copy Text
 
 ```
 {
@@ -705,7 +771,7 @@ Some MCP servers can request LLM completions from the agent:
 
 * * *
 
-## Managed Mode
+## [Managed Mode](#managed-mode)Copy Anchor Link
 
 When hermes runs via the NixOS module, the following CLI commands are **blocked** with a descriptive error pointing you to `configuration.nix`:
 
@@ -742,7 +808,7 @@ Both signals hold the name of the system that manages the install. Thus the refu
 
 * * *
 
-## Home Manager Module
+## [Home Manager Module](#home-manager-module)Copy Anchor Link
 
 The flake also exports `homeManagerModules.default`. Hermes is an agent for one person. The credentials, the memory, the sessions and the cron jobs all belong to that person. Thus a user service is the correct shape on a personal machine. It runs on each distribution that Home Manager supports, and not only on NixOS.
 
@@ -788,7 +854,9 @@ supported
 
 not supported, because it needs root and the Docker socket
 
-### Add the Flake Input
+### [Add the Flake Input](#add-the-flake-input-1)Copy Anchor Link
+
+Copy Text
 
 ```
 {
@@ -802,6 +870,8 @@ not supported, because it needs root and the Docker socket
 ```
 
 Then import the module into your Home Manager configuration. The configuration can be standalone. It can also be under `home-manager.users.<name>` in a NixOS or nix-darwin configuration:
+
+Copy Text
 
 ```
 {
@@ -822,10 +892,14 @@ Enable linger, or the service stops at logout
 
 CAUTION: Enable linger for your account. Without linger, systemd stops the user manager when your last session ends, and the gateway stops with it. Home Manager cannot set linger, because linger is a property of the account:
 
+Copy Text
+
 ```
 # NixOS
 users.users.your-username.linger = true;
 ```
+
+Copy Text
 
 ```
 # anywhere else
@@ -834,9 +908,11 @@ sudo loginctl enable-linger your-username
 
 macOS has no equivalent option. A `launchd` agent with `RunAtLoad` starts at login and continues to run.
 
-### Running the Desktop / Dashboard Backend
+### [Running the Desktop / Dashboard Backend](#running-the-desktop--dashboard-backend)Copy Anchor Link
 
 `gateway.enable` runs the messaging gateway for Telegram, Discord, Slack and the other platforms. A Hermes Desktop **remote** connection and the web dashboard connect to a _different_ process, which is `hermes serve` or `hermes dashboard`. (A Desktop running on the same host attaches to the gateway itself via `hermes gateway ensure`.) `backend.mode` runs that process with the gateway:
+
+Copy Text
 
 ```
 {
@@ -855,9 +931,11 @@ Binding to an address other than loopback
 
 The default address is `127.0.0.1`. Each other address starts the authentication gate of the dashboard. The server also refuses each request with a `Host` header that is different from the address that the server bound to. This is a defence against DNS rebinding. Bind to the name or the address that your client uses.
 
-### Running the Webapp
+### [Running the Webapp](#running-the-webapp)Copy Anchor Link
 
 The package ships the [Webapp](/docs/user-guide/desktop#use-the-desktop-workspace-from-a-browser) (Hermes Desktop in a browser) prebuilt, so nothing is built at run time; the store is read-only. The gateway serves it when its settings turn it on (see [Configuration → Webapp](/docs/user-guide/configuration#webapp)):
+
+Copy Text
 
 ```
 {
@@ -873,11 +951,13 @@ The package ships the [Webapp](/docs/user-guide/desktop#use-the-desktop-workspac
 }
 ```
 
-Open it with `hermes webapp`. A non-loopback `host` or a `public_url` needs one of the [dashboard's sign-in providers](/docs/user-guide/features/web-dashboard#authentication-gated-mode), as for the dashboard. `nix build .#webapp` builds the bundle on its own. The wrapper points `HERMES_WEBAPP_DIST` at it, so `hermes webapp --force-build` has nothing to rebuild and says so.
+Open it with `hermes webapp`. A non-loopback `host` or a `public_url` needs one of the [Webapp sign-in providers](/docs/user-guide/features/webapp-auth). `nix build .#webapp` builds the bundle on its own. The wrapper points `HERMES_WEBAPP_DIST` at it, so `hermes webapp --force-build` has nothing to rebuild and says so.
 
-### Moving the Backend to the Gateway
+### [Moving the Backend to the Gateway](#moving-the-backend-to-the-gateway)Copy Anchor Link
 
 The `hermes-backend` unit (or launchd agent) that `backend.mode` runs is a second copy of Hermes beside the gateway: chats started in it run in its own process. The gateway's Webapp can serve the backend's address instead, so every chat runs in the gateway. `hermes gateway migrate --backends --apply` does not do this on Nix: the unit is generated by Nix and the configuration is declarative (`hermes config set` is [blocked](#managed-mode)), so it exits 6 (also with `--detach`, which starts nothing) and changes nothing; an exit 3 means something blocks the move, and it prints no steps until you fix what it names. Make the change in your Nix configuration instead. Turn the backend off and give its address to the Webapp:
+
+Copy Text
 
 ```
 {
@@ -895,6 +975,8 @@ The `hermes-backend` unit (or launchd agent) that `backend.mode` runs is a secon
 ```
 
 On Home Manager, keep `gateway.enable = true` (the NixOS module always runs the gateway). Then rebuild, and restart the gateway: a changed `config.yaml` alone does not restart it, and it reads `webapp` when it starts.
+
+Copy Text
 
 ```
 # NixOS
@@ -923,7 +1005,9 @@ Check it with `hermes webapp --status` (a gateway that has just restarted takes 
 
 See [What clients notice after the move](/docs/user-guide/features/web-dashboard#after-the-move).
 
-### Verify It Works
+### [Verify It Works](#verify-it-works-1)Copy Anchor Link
+
+Copy Text
 
 ```
 # Linux
@@ -940,13 +1024,15 @@ hermes config     # shows the configuration that Nix wrote
 
 * * *
 
-## Container Architecture
+## [Container Architecture](#container-architecture)Copy Anchor Link
 
 info
 
 This section is only relevant if you're using `container.enable = true`. Skip it for native mode deployments.
 
 When container mode is enabled, hermes runs inside a persistent Ubuntu container with the Nix-built binary bind-mounted read-only from the host:
+
+Copy Text
 
 ```
 Host                                    Container
@@ -974,7 +1060,7 @@ Container writable layer (apt/pip/npm):   /usr, /usr/local, /tmp
 
 The Nix-built binary works inside the Ubuntu container because `/nix/store` is bind-mounted — it brings its own interpreter and all dependencies, so there's no reliance on the container's system libraries. The container entrypoint resolves through a `current-package` symlink: `/data/current-package/bin/hermes gateway run --replace`. On `nixos-rebuild switch`, only the symlink is updated — the container keeps running.
 
-### What Persists Across What
+### [What Persists Across What](#what-persists-across-what)Copy Anchor Link
 
 Event
 
@@ -1064,19 +1150,21 @@ When the identity hash changes (image upgrade, new volumes, new container option
 
 If the agent relies on specific packages, consider baking them into a custom image (`container.image = "my-registry/hermes-base:latest"`) or scripting their installation in the agent's SOUL.md.
 
-### GC Root Protection
+### [GC Root Protection](#gc-root-protection)Copy Anchor Link
 
 The `preStart` script creates a GC root at `${stateDir}/.gc-root` pointing to the current hermes package. This prevents `nix-collect-garbage` from removing the running binary. If the GC root somehow breaks, restarting the service recreates it.
 
 * * *
 
-## Plugins
+## [Plugins](#plugins)Copy Anchor Link
 
 The NixOS module supports declarative plugin installation — no imperative `hermes plugins install` needed.
 
-### Directory Plugins (`extraPlugins`)
+### [Directory Plugins (`extraPlugins`)](#directory-plugins-extraplugins)Copy Anchor Link
 
 For plugins that are just a source tree with `plugin.yaml` + `__init__.py` (e.g., [hermes-lcm](https://github.com/stephenschoettler/hermes-lcm)):
+
+Copy Text
 
 ```
 services.hermes-agent.extraPlugins = [
@@ -1091,9 +1179,11 @@ services.hermes-agent.extraPlugins = [
 
 Plugins are symlinked into `$HERMES_HOME/plugins/` at activation time. Hermes discovers them via its normal directory scan. Removing a plugin from the list and running `nixos-rebuild switch` removes the symlink.
 
-### Entry-Point Plugins (`extraPythonPackages`)
+### [Entry-Point Plugins (`extraPythonPackages`)](#entry-point-plugins-extrapythonpackages)Copy Anchor Link
 
 For pip-packaged plugins that register via `[project.entry-points."hermes_agent.plugins"]` (e.g., [rtk-hermes](https://github.com/ogallotti/rtk-hermes)):
+
+Copy Text
 
 ```
 services.hermes-agent.extraPythonPackages = [
@@ -1112,11 +1202,13 @@ services.hermes-agent.extraPythonPackages = [
 ];
 ```
 
-The package's `site-packages` is added to PYTHONPATH in the hermes wrapper. `importlib.metadata` discovers the entry point at session start.
+The package and its Python dependencies join the sealed venv, so Hermes imports them however it is started, and `hermes plugins enable` admits a plugin that needs them. `importlib.metadata` discovers the entry point at session start. A package that ships a distribution the venv already has fails the build: remove it from `extraPythonPackages`.
 
-### Optional Dependency Groups (`extraDependencyGroups`)
+### [Optional Dependency Groups (`extraDependencyGroups`)](#optional-dependency-groups-extradependencygroups)Copy Anchor Link
 
 For optional extras declared in hermes-agent's `pyproject.toml`, use `extraDependencyGroups` to include them in the sealed venv at build time. This is required for any extra the selected package does not already ship — on Nix, runtime installation into the read-only store is not possible.
+
+Copy Text
 
 ```
 # Add the Mistral SDK on top of what the package ships
@@ -1215,9 +1307,11 @@ Add a directory-based plugin source tree
 
 `extraPlugins`
 
-### Combining Both
+### [Combining Both](#combining-both)Copy Anchor Link
 
 A directory plugin with third-party Python dependencies needs both options:
+
+Copy Text
 
 ```
 services.hermes-agent = {
@@ -1227,9 +1321,11 @@ services.hermes-agent = {
 };
 ```
 
-### Using the Overlay
+### [Using the Overlay](#using-the-overlay)Copy Anchor Link
 
 External flakes can override the package directly:
+
+Copy Text
 
 ```
 {
@@ -1245,9 +1341,11 @@ External flakes can override the package directly:
 }
 ```
 
-### Plugin Configuration
+### [Plugin Configuration](#plugin-configuration)Copy Anchor Link
 
 Plugins still need to be enabled in `config.yaml`. Add them via the declarative settings:
+
+Copy Text
 
 ```
 services.hermes-agent.settings.plugins.enabled = [
@@ -1262,13 +1360,15 @@ A build-time collision check prevents plugin packages from shadowing core hermes
 
 * * *
 
-## Development
+## [Development](#development)Copy Anchor Link
 
-### Dev Shell
+### [Dev Shell](#dev-shell)Copy Anchor Link
 
 The flake provides an editable Python venv with the `dev` dependency group, running on the interpreter `pm/lock.json` pins. `HERMES_PYTHON` and `VIRTUAL_ENV` point at it, and it needs no `PYTHONPATH`. It does not install Python dependencies into a repository-local `.venv`. The shell also provides Node.js and runtime tools. Its pnpm hook refreshes JS workspaces when their inputs change.
 
 The shell does not change which `hermes` runs. `hermes` stays your installed Hermes, so you can keep using it while you work on the checkout. `hermes-checkout` runs this checkout's code and takes the same arguments. Give it a separate `HERMES_HOME` when a change touches stored state, because both commands read the same one by default.
+
+Copy Text
 
 ```
 cd hermes-agent
@@ -1278,9 +1378,11 @@ hermes-checkout --version
 HERMES_HOME="$PWD/.scratch/home" hermes-checkout chat
 ```
 
-### direnv (Recommended)
+### [direnv (Recommended)](#direnv-recommended)Copy Anchor Link
 
 The included `.envrc` activates the dev shell automatically:
+
+Copy Text
 
 ```
 cd hermes-agent
@@ -1288,9 +1390,11 @@ direnv allow    # one-time
 # Nix reuses its built Python environment; the pnpm hook checks JS inputs.
 ```
 
-### Updating the pnpm Lockfile
+### [Updating the pnpm Lockfile](#updating-the-pnpm-lockfile)Copy Anchor Link
 
 The flake builds every JavaScript surface from one fixed-output pnpm store whose hash is in `nix/pnpm-deps-hash`. A `pnpm-lock.yaml` change that adds, removes or re-resolves a package changes that hash, and every frontend build fails with a hash mismatch until it is updated. `hermes pm update --pnpm`, a plain `pnpm install` and the `nix develop` shell hook rewrite the lockfile but not the hash. From the checkout, run:
+
+Copy Text
 
 ```
 nix run .#update-pnpm-lockfile
@@ -1298,9 +1402,11 @@ nix run .#update-pnpm-lockfile
 
 It brings `pnpm-lock.yaml` up to date with the manifests, rebuilds `.#pnpm-deps` to take the new hash, writes `nix/pnpm-deps-hash`, and builds `.#tui`, `.#web`, `.#webapp` and `.#desktop`. Without Nix, copy the hash the `nix` CI workflow's `pnpm-deps-hash` job prints.
 
-### Flake Checks
+### [Flake Checks](#flake-checks)Copy Anchor Link
 
 The flake includes build-time verification that runs in CI and locally:
+
+Copy Text
 
 ```
 # Run all checks
@@ -1347,9 +1453,9 @@ Skills directory exists, contains SKILL.md files, `HERMES_BUNDLED_SKILLS` is set
 
 * * *
 
-## Options Reference
+## [Options Reference](#options-reference)Copy Anchor Link
 
-### Core
+### [Core](#core)Copy Anchor Link
 
 Option
 
@@ -1423,7 +1529,7 @@ Agent working directory
 
 Add `hermes` CLI to system PATH and set `HERMES_HOME` system-wide
 
-### Configuration
+### [Configuration](#configuration-1)Copy Anchor Link
 
 Option
 
@@ -1449,7 +1555,7 @@ Declarative config rendered as `config.yaml`. Supports arbitrary nesting; multip
 
 Path to an existing `config.yaml`. Overrides `settings` entirely if set
 
-### Secrets & Environment
+### [Secrets & Environment](#secrets--environment)Copy Anchor Link
 
 Option
 
@@ -1491,7 +1597,7 @@ OAuth credentials seed. Only copied on first deploy
 
 Always overwrite `auth.json` from `authFile` on activation
 
-### Documents
+### [Documents](#documents-1)Copy Anchor Link
 
 Option
 
@@ -1517,7 +1623,7 @@ Workspace files. Each key is a path relative to `workingDirectory`. You must set
 
 Files that go into `HERMES_HOME`. `SOUL.md` and `memories/` must be here, or Hermes does not load them.
 
-### MCP Servers
+### [MCP Servers](#mcp-servers-1)Copy Anchor Link
 
 Option
 
@@ -1623,7 +1729,7 @@ Tool filtering (`include`/`exclude` lists)
 
 Sampling config for server-initiated LLM requests
 
-### Service Behavior
+### [Service Behavior](#service-behavior)Copy Anchor Link
 
 Option
 
@@ -1663,7 +1769,7 @@ Directory plugin packages to symlink into `$HERMES_HOME/plugins/`. Each must con
 
 `[]`
 
-Python packages added to PYTHONPATH for entry-point plugin discovery. Use the selected package’s `python.pkgs`
+Python packages added to the sealed venv for entry-point plugin discovery. Use the selected package’s `python.pkgs`
 
 `extraDependencyGroups`
 
@@ -1689,7 +1795,7 @@ The systemd `Restart=` policy. macOS does not use it.
 
 The systemd `RestartSec=` value. macOS does not use it.
 
-### Backend (`hermes serve` / `hermes dashboard`)
+### [Backend (`hermes serve` / `hermes dashboard`)](#backend-hermes-serve--hermes-dashboard)Copy Anchor Link
 
 This option runs the process that a remote Hermes Desktop connection and the web dashboard connect to, with the gateway. You cannot use it with `container.enable`.
 
@@ -1733,7 +1839,7 @@ The port to bind to
 
 More arguments for the backend command
 
-### Home Manager only
+### [Home Manager only](#home-manager-only)Copy Anchor Link
 
 Option
 
@@ -1759,7 +1865,7 @@ Description
 
 Run the messaging gateway. On the NixOS module the gateway is the service, so that module has no such option.
 
-### `programs.hermes-agent` (Home Manager only)
+### [`programs.hermes-agent` (Home Manager only)](#programshermes-agent-home-manager-only)Copy Anchor Link
 
 Home Manager separates "install this application for me" from "run this daemon". `services.hermes-agent` keeps the state, the configuration and the daemons. `programs.hermes-agent` installs what you use, and reads `hermesHome` and the backend address from the services.
 
@@ -1803,6 +1909,8 @@ Add the Hermes Desktop application, with a launcher entry on Linux
 
 The desktop package. The default follows `package`, so the application and the services run one Hermes runtime.
 
+Copy Text
+
 ```
 programs.hermes-agent = {
   enable = true;
@@ -1822,7 +1930,7 @@ With `backend.sessionTokenFile`, the application connects to the backend of the 
 
 `services.hermes-agent.installPackage` was removed by this split. A configuration that still sets it gets an error that names the replacement.
 
-### Container (NixOS only)
+### [Container (NixOS only)](#container-nixos-only)Copy Anchor Link
 
 Option
 
@@ -1882,9 +1990,11 @@ Interactive users who get a `~/.hermes` symlink to the service stateDir and are 
 
 * * *
 
-## Directory Layout
+## [Directory Layout](#directory-layout)Copy Anchor Link
 
-### Native Mode
+### [Native Mode](#native-mode)Copy Anchor Link
+
+Copy Text
 
 ```
 /var/lib/hermes/                     # stateDir (owned by hermes:hermes, 0750)
@@ -1908,7 +2018,9 @@ Interactive users who get a `~/.hermes` symlink to the service stateDir and are 
     └── (agent-created files)
 ```
 
-### Home Manager
+### [Home Manager](#home-manager)Copy Anchor Link
+
+Copy Text
 
 ```
 ~/.hermes/                           # hermesHome (HERMES_HOME), 0700
@@ -1924,7 +2036,7 @@ Interactive users who get a `~/.hermes` symlink to the service stateDir and are 
 └── AGENTS.md                        # from the documents option
 ```
 
-### Container Mode
+### [Container Mode](#container-mode)Copy Anchor Link
 
 Same layout, mounted into the container:
 
@@ -1970,7 +2082,9 @@ Persistent agent home — `pip install --user`, tool caches
 
 * * *
 
-## Updating
+## [Updating](#updating)Copy Anchor Link
+
+Copy Text
 
 ```
 # Update the flake input (run from the directory containing flake.nix)
@@ -1985,13 +2099,15 @@ In container mode, the `current-package` symlink is updated and the agent picks 
 
 * * *
 
-## Troubleshooting
+## [Troubleshooting](#troubleshooting)Copy Anchor Link
 
 Podman users
 
 All `docker` commands below work the same with `podman`. Substitute accordingly if you set `container.backend = "podman"`.
 
-### Service Logs
+### [Service Logs](#service-logs)Copy Anchor Link
+
+Copy Text
 
 ```
 # Both modes use the same systemd unit
@@ -2001,7 +2117,9 @@ journalctl -u hermes-agent -f
 docker logs -f hermes-agent
 ```
 
-### Container Inspection
+### [Container Inspection](#container-inspection)Copy Anchor Link
+
+Copy Text
 
 ```
 systemctl status hermes-agent
@@ -2012,9 +2130,11 @@ docker exec hermes-agent readlink /data/current-package
 docker exec hermes-agent cat /data/.container-identity
 ```
 
-### Force Container Recreation
+### [Force Container Recreation](#force-container-recreation)Copy Anchor Link
 
 If you need to reset the writable layer (fresh Ubuntu):
+
+Copy Text
 
 ```
 sudo systemctl stop hermes-agent
@@ -2023,9 +2143,11 @@ sudo rm /var/lib/hermes/.container-identity
 sudo systemctl start hermes-agent
 ```
 
-### Verify Secrets Are Loaded
+### [Verify Secrets Are Loaded](#verify-secrets-are-loaded)Copy Anchor Link
 
 If the agent starts but can't authenticate with the LLM provider, check that the `.env` file was merged correctly:
+
+Copy Text
 
 ```
 # Native mode
@@ -2035,13 +2157,15 @@ sudo -u hermes cat /var/lib/hermes/.hermes/.env
 docker exec hermes-agent cat /data/.hermes/.env
 ```
 
-### GC Root Verification
+### [GC Root Verification](#gc-root-verification)Copy Anchor Link
+
+Copy Text
 
 ```
 nix-store --query --roots $(docker exec hermes-agent readlink /data/current-package)
 ```
 
-### Common Issues
+### [Common Issues](#common-issues)Copy Anchor Link
 
 Symptom
 
@@ -2102,3 +2226,7 @@ Tool added via `extraPackages` not found in terminal
 Requires `nixos-rebuild switch` to update the per-user profile
 
 Rebuild and restart: `nixos-rebuild switch && systemctl restart hermes-agent`
+
+[Edit on GitHub](https://github.com/NousResearch/hermes-agent/edit/main/apps/docs/content/en/getting-started/nix-setup.md)
+
+Last updated on

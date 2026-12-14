@@ -1,12 +1,14 @@
-# Submitting to the Plugin Catalog
+# Submitting to the Plugin CatalogCopy Anchor Link
 
 **Source:** https://hermes-agent.nousresearch.com/docs/developer-guide/plugins/catalog-submission
+
+Copy MarkdownOpen in AI
 
 The [plugin catalog](/docs/user-guide/features/plugin-catalog) is a human-reviewed directory of Hermes plugins. Being listed is the trust signal: users install a catalog plugin by name, at the exact commit a maintainer read. This page holds the complete guidelines for getting a plugin in and keeping it there.
 
 The canonical copy of the admission rules is [`plugin-catalog/README.md`](https://github.com/NousResearch/hermes-agent/blob/main/plugin-catalog/README.md) in the repository. The [rules section](#admission-rules) below mirrors it word for word, and a test fails the build if the two drift apart.
 
-## Before you submit
+## [Before you submit](#before-you-submit)Copy Anchor Link
 
 -   **A public repository.** The `repo` URL is an `https://` URL anyone can clone (GitHub or GitLab).
     
@@ -16,6 +18,8 @@ The canonical copy of the admission rules is [`plugin-catalog/README.md`](https:
     
 -   **Validation passes locally.** Run the same check catalog CI runs, against a checkout at the commit you are about to pin:
     
+    Copy Text
+    
     ```
     hermes plugins validate /path/to/your-plugin --install-deps
     ```
@@ -23,16 +27,16 @@ The canonical copy of the admission rules is [`plugin-catalog/README.md`](https:
     It checks the manifest and `requires_hermes`, that the plugin loads, that the `capabilities` you declare match what it registers, `config_schema` and `requires_env`, Python dependencies against Hermes's core constraints, the install security scan, and the `desktop surface` and `no core override` rules. Fix every failure before opening the PR, and read the warnings, since a reviewer will.
     
 
-## Opening the PR
+## [Opening the PR](#opening-the-pr)Copy Anchor Link
 
 1.  Add **one** file, `plugin-catalog/<name>.yaml`, to [`NousResearch/hermes-agent`](https://github.com/NousResearch/hermes-agent). The fields are documented in the README's [entry schema](https://github.com/NousResearch/hermes-agent/blob/main/plugin-catalog/README.md#entry-schema) and in [What's in an entry](/docs/user-guide/features/plugin-catalog#whats-in-an-entry). Pin `sha` to a full 40-character commit, and quote `version`.
 2.  In the PR description, say what the plugin does, which Hermes surfaces it uses, and everything rule 13 asks you to disclose. Add screenshots for anything with a UI.
 3.  Wait for the catalog CI job to go green. It clones your repo at the pinned commit and runs `hermes plugins validate`.
 4.  A maintainer reviews the pinned tree and merges, asks for changes, or declines. Rule 3 and rule 9 problems are declines rather than bug-fix requests: the plugin has to change its design before it can be listed.
 
-Your plugin's [Marketplace](https://hermes-agent.nousresearch.com/marketplace) page at `/marketplace/<name>` is built from the same file. The README at the pinned commit renders there by default, and `screenshots:` fills the gallery. There is no separate listing to maintain.
+Your plugin's [Marketplace](https://hermesagent.com/marketplace) page at `/marketplace/<name>` is built from the same file. The README at the pinned commit renders there by default, and `screenshots:` fills the gallery. There is no separate listing to maintain.
 
-## Admission rules
+## [Admission rules](#admission-rules)Copy Anchor Link
 
 1.  **Human-merged gate.** Entries are added _only_ via a PR to the `hermes-agent` repository, reviewed and merged by a maintainer. There is no self-serve registry, no automated ingestion.
     
@@ -46,7 +50,7 @@ Your plugin's [Marketplace](https://hermes-agent.nousresearch.com/marketplace) p
     
 6.  **Declared capabilities must match reality.** The `capabilities:` block (tools, hooks, middleware, env vars) must match what the plugin actually registers at the pinned commit. Validation fails the entry otherwise — undeclared capability creep is treated as a security issue.
     
-7.  **The install scanner runs at admission.** `hermes plugins validate` includes the `security scan` check: `dangerous` fails the entry; `caution` findings appear as warnings in the CI log and the reviewer reads them before merging. In exchange, installs at the pinned SHA accept `caution` without a prompt (`dangerous` still blocks). Review the warnings; do not merge past them.
+7.  **The install scanner runs at admission.** `hermes plugins validate` includes the `security scan` check: `dangerous` fails the entry; `caution` findings appear as warnings in the CI log and the reviewer reads them before merging. In exchange, installs at the pinned SHA accept `caution` without a prompt (`dangerous` still blocks). Review the warnings; do not merge past them. When a maintainer reads a finding at the pin and judges it harmless (a vendor key sent to that vendor's own API, say), they record it in the entry's `reviewed_scan_findings`: one item per `pattern_id` and `file` the scan reports, with the exact `lines` (1-based, as the scan prints them) they read and a one-line `reason`. The pin fixes the file's bytes, so it fixes those lines too: only a finding matching `pattern_id`, `file` and one of its `lines` leaves the verdict, and the same pattern at any other line of that file (a broadened scanner pattern, an occurrence the maintainer never read) keeps its severity. Those exact findings leave the verdict only in catalog CI for this entry and in installs and updates from the catalog at the entry's `sha`; each is still printed with its reason ("reviewed by catalog maintainers"), every other finding keeps its severity, and the same code installed from a URL, a local path or another commit is judged on every finding. The field is maintainer-only: authors do not add it, and a PR that leaves an entry carrying it with any change beyond display-only keys (the list itself, `repo`, `sha`, `subdir`, ...) needs the same named approval as a trusted tier. A listed line where the finding no longer occurs at the pin is a CI warning; drop it from the entry.
     
 8.  **Desktop plugins stay inside the SDK surface.** A `desktop/plugin.js` runs in the Desktop renderer with the app's full authority (the loader isolates errors, not capabilities), so a listed one may only use the plugin SDK: no prototype patching of renderer or browser objects (`Storage.prototype.y =`, `Object.defineProperty(...prototype`), which reviewers check by hand (the lint does not); a bundled library setting fields on classes it declares itself (three.js and the like) is fine, no `eval`/`new Function`, no `import()` of anything but `@hermes/plugin-sdk` / `react` (app bundle chunks, blob or http URLs included), no script-tag injection, no reaching into the app's internal stores or its own markup (querying `data-slot` / `data-tour` / `data-sidebar` / `data-testid` elements from `document`, or a `document.body` MutationObserver, to restyle, hide, click or rewrite core UI). `hermes plugins validate` refuses these at admission (`desktop surface` check) and warns, for the reviewer, on raw `window.hermesDesktop` bridge calls and on the app's markup selected any other way (`[data-slot]`, `[data-tree-*]` in CSS text or `closest()`); a plugin that needs a capability the SDK lacks asks for an SDK hook instead of patching around it.
     
@@ -54,7 +58,7 @@ Your plugin's [Marketplace](https://hermes-agent.nousresearch.com/marketplace) p
     
 10.  **Dependency security policy is the plugin's.** Hermes's 3-day `exclude-newer` release-age check covers Hermes's own dependencies only, at the time Hermes locks them; a plugin's `python_dependencies` / `pyproject.toml` install under the plugin's policy (no age check), inside Hermes's core constraints: Hermes's exact pins cannot move. Reviewers read the dependency list at the pinned SHA: bare floors (`>=X` with no upper bound) and floors on the newest release get a request for the oldest API-compatible floor plus an upper bound, and authors are strongly recommended to run their own release quarantine (`uv --exclude-newer` in their CI) — see the developer guide's _Dependency security policy_. A recent floor alone is not grounds to hold an entry.
      
-11.  **Credentials come through Hermes, never from files.** A plugin gets secrets only through Hermes's routes. Its declared `requires_env` and `config_schema` secrets are read with `agent.secret_scope.get_secret(NAME)`, which honours the active profile (a bare `os.environ` read can pick up another profile's key under multiplexing). A subscription sign-in (Codex / ChatGPT today) is used only through `credentialed_provider_request` with `requires_auth`, so Hermes attaches the token and the plugin never holds it. An OAuth client for a third-party API (the user's own Google Cloud client, for example) is declared under `oauth:` in `plugin.yaml`, signed in with `hermes auth add <plugin>:<id>` and used through the same helper; Hermes stores and refreshes that token too. Its `authorize_url`, `token_url` and `hosts` are `https` only, and its `hosts` belong to the API the scopes are for. A plugin never reads `.env` files, Hermes's `auth.json`, another tool's login (a vendor CLI's token file, a browser profile, a keychain) or any other credential store directly, and never refreshes, rotates or writes OAuth tokens or presents itself as another vendor's client. If Hermes has no route for a credential a plugin needs, ask for one in a Hermes issue or PR; the plugin does not work around it.
+11.  **Credentials come through Hermes, never from files.** A plugin gets secrets only through Hermes's routes. Its declared `requires_env` and `config_schema` secrets are read with `agent.secret_scope.get_secret(NAME)`, which honours the active agent (a bare `os.environ` read can pick up another agent's key under multiplexing). A subscription sign-in (Codex / ChatGPT today) is used only through `credentialed_provider_request` with `requires_auth`, so Hermes attaches the token and the plugin never holds it. An OAuth client for a third-party API (the user's own Google Cloud client, for example) is declared under `oauth:` in `plugin.yaml`, signed in with `hermes auth add <plugin>:<id>` and used through the same helper; Hermes stores and refreshes that token too. Its `authorize_url`, `token_url` and `hosts` are `https` only, and its `hosts` belong to the API the scopes are for. A plugin never reads `.env` files, Hermes's `auth.json`, another tool's login (a vendor CLI's token file, a browser profile, a keychain) or any other credential store directly, and never refreshes, rotates or writes OAuth tokens or presents itself as another vendor's client. If Hermes has no route for a credential a plugin needs, ask for one in a Hermes issue or PR; the plugin does not work around it.
      
 12.  **Approvals and unattended runs are respected.** A plugin never routes around Hermes's approval system: no auto-approving, no disabling guards, and no spawning Hermes or shell children that inherit YOLO or non-interactive mode to run commands nobody approved. Anything that waits for a person (a prompt, an OAuth browser flow) fails cleanly or times out under cron, the messaging gateway and other unattended runs instead of hanging the agent.
      
@@ -75,7 +79,7 @@ Your plugin's [Marketplace](https://hermes-agent.nousresearch.com/marketplace) p
 20.  **No coin or token promotion.** A plugin built around one coin, token or NFT collection that is not a broadly adopted asset (its price, trading, launch, airdrop, holder rewards or promotion), and a plugin used to promote its maker's own token, is declined. Memecoin boards, coin launchpads and airdrop or free-mint farming tools fall under this rule. Fine: stablecoins such as USDC, payments (x402 and similar), multi-coin wallets, exchanges and markets, price tickers, safety and scam checks, and broadly adopted assets such as Bitcoin, Ethereum and Solana.
      
 
-## Updating your entry
+## [Updating your entry](#updating-your-entry)Copy Anchor Link
 
 Pin updates (bumping `sha` to a newer commit) go through the same PR and review process. A reviewer reads the commit range you are adopting. Bump `version` in the same PR so the label users see matches the code, and re-pin any `image` / `screenshots` URLs that embed the old sha.
 
@@ -83,12 +87,16 @@ Installed plugins compare their recorded sha against the live pin: `hermes plugi
 
 If a maintainer swept your plugin into the catalog and you want the entry changed or removed, open a PR on its file. Owners keep control of their entries.
 
-## Delisting and removal
+## [Delisting and removal](#delisting-and-removal)Copy Anchor Link
 
 -   **Delisting** deletes an entry's file: for plugins that are unmaintained, superseded, squatting a name, or no longer meet a rule. Users who already installed the plugin keep it, and it is welcome back once the problem is fixed. When a new rule affects plugins that are already listed, their authors get an issue on their repository explaining the change and time to update before anything is removed.
 -   **Dead entries are delisted automatically.** If your repository is deleted, or the commit your entry pins disappears (a force-push that drops it), a weekly check opens a PR deleting the entry, since it can no longer be installed. Keep the pinned commit reachable; to come back, resubmit with a live repository and pin.
 -   **Removal** adds the plugin to [`removed.yaml`](https://github.com/NousResearch/hermes-agent/blob/main/plugin-catalog/README.md#removedyaml--the-blocklist), which is reserved for security and policy incidents. Installers refuse anything on that list, and installed copies stop updating and cannot be enabled.
 
-## Asking for a hook
+## [Asking for a hook](#asking-for-a-hook)Copy Anchor Link
 
 If your plugin needs something the plugin surface doesn't offer, open an issue on [hermes-agent](https://github.com/NousResearch/hermes-agent/issues) describing what you need and why. We would much rather add a proper seam than list a patch, and a plugin that will use the hook is exactly the concrete consumer a new hook needs.
+
+[Edit on GitHub](https://github.com/NousResearch/hermes-agent/edit/main/apps/docs/content/en/developer-guide/plugins/catalog-submission.md)
+
+Last updated on
