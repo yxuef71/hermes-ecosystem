@@ -38,6 +38,31 @@ plugins/model-providers/my-provider/
 
 The only required file is `__init__.py`. `plugin.yaml` is used by `hermes plugins` for introspection and by the general PluginManager to route the plugin to the right loader; without it, the general loader falls back to a source-text heuristic.
 
+## [Typed model declarations](#typed-model-declarations)Copy Anchor Link
+
+Use `ModelProvider` for an OpenAI-compatible endpoint or a command-line provider. The declaration registers with the same discovery and alias rules as `register_provider`. Existing `ProviderProfile` plugins do not need to change.
+
+Copy Text
+
+```
+from providers import ApiEndpoint, ExternalProcess, ModelProvider
+
+ModelProvider(
+    name="example-http",
+    transport=ApiEndpoint("https://api.example.com/v1", env_vars=("EXAMPLE_API_KEY",)),
+).register()
+
+cli = ModelProvider(
+    name="example-cli",
+    transport=ExternalProcess(command="example", args=("--stdio",), login_args=("login",)),
+)
+cli.register()
+```
+
+Hermes resolves endpoint keys and command overrides. The default process transport uses `ACPClient` and its existing subprocess environment policy. For a different wire protocol, supply `client=` on `ExternalProcess`. Isolated discovery accepts the built-in ACP transport. A plugin-supplied client factory requires in-process loading.
+
+The default ACP client uses the CLI's own login. Pooled accounts require a `client=` factory that applies the selected login reference. To sign in from Desktop, also declare `login_dir_env_var`, `login_args` and an `auth_handler`. In that handler, `cli.logins()` opens the current profile's account list. `add()` accepts a login reference, label, kind and optional directory and priority. `logins()` and `find()` return account metadata without the reference. `sign_out()` takes a row out of rotation; `reinstate()` makes it eligible again. Reopen the handle after a profile change.
+
 ## [Minimal example — a simple API-key provider](#minimal-example--a-simple-api-key-provider)Copy Anchor Link
 
 Copy Text
@@ -528,6 +553,12 @@ Chat Completions endpoint documents `prompt_cache_key`
 `prompt_cache_max_ttl`
 
 Longest prompt-cache tier the route really keeps (`"5m"`/`"1h"`); Hermes never asks for, or believes, more, and the cache clock declares the tier sent up to it (`None` leaves a `1h` ask on an Anthropic-wire gateway unproven, so it is never warmed or compacted on). Config `prompt_caching.route_ttl_ceilings` overrides it
+
+`None`
+
+`prompt_cache_spec`
+
+Cache spec (`"anthropic_spec"`/`"openai_spec"`) of a route whose own runtime places the cache markers, so Hermes' payload carries none (Claude Code behind an external process). The cache clock applies it to the route's marker-less requests and gives the route that spec's expiry even when its base URL reads as local (`process://<name>`). On a marker-less Anthropic route only a reply's `usage.cache_creation` split proves a tier. `None`: markers mean Anthropic spec, none OpenAI spec, and a local URL never expires on the clock
 
 `None`
 
@@ -1175,6 +1206,8 @@ The env var the CLI reads for a separate login directory, e.g. `"CLAUDE_CONFIG_D
 
 The `process_command_env_vars` and `process_args_env_var` names are executable authority: Hermes' generic env writers (dashboard, MCP and connector installs, `save_env_value`) refuse them, so set them in `.env` or the shell.
 
+A CLI that caches its own prompts (it places its own `cache_control` markers, as Claude Code does) should declare `prompt_cache_spec` from its upstream's cache contract and report the reply's tier split in the usage it returns. Otherwise the prompt-cache clock cannot see the spec, gives the route no expiry estimate, and never offloads history for it on the clock. Declare it after construction (`profile.prompt_cache_spec = "anthropic_spec"`) when the plugin must also load on a Hermes that predates the field.
+
 The client your `create_client` returns receives `command` and `args` in `client_kwargs`. If it is already complete and async-safe, declare `HERMES_SKIP_TRANSPORT_WRAP = True` / `HERMES_SKIP_ASYNC_WRAP = True` as class attributes so the auxiliary client does not re-dispatch it through an HTTP wire adapter.
 
 #### [The public ACP client: `agent.acp_client.ACPClient`](#the-public-acp-client-agentacp_clientacpclient)Copy Anchor Link
@@ -1678,5 +1711,3 @@ See [Building a Hermes Plugin](/docs/developer-guide/plugins#distribute-via-pip)
 -   [Building a Hermes Plugin](/docs/developer-guide/plugins) — general plugin authoring
 
 [Edit on GitHub](https://github.com/NousResearch/hermes-agent/edit/main/apps/docs/content/en/developer-guide/model-provider-plugin.md)
-
-Last updated on

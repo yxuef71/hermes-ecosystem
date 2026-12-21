@@ -11,6 +11,16 @@ Hermes Agent lets you run **Gemini models from Google** in two ways:
 
 For enterprise Google Cloud billing using service accounts or Application Default Credentials (ADC), see the [Google Vertex AI guide](/docs/guides/google-vertex).
 
+Provided by the official `google` plugin
+
+Gemini support (the `gemini` and `google-ai-ultra` providers, including the `google`, `google-gemini` and `google-ai-studio` aliases) ships as the official `google` plugin and is updated with plugin releases. New installs get it by default, and existing Gemini users are migrated automatically. If `hermes model` doesn't offer Google, install it with:
+
+Copy Text
+
+```
+hermes plugins install google
+```
+
 ## [Choose an Authentication Path](#choose-an-authentication-path)Copy Anchor Link
 
 Feature
@@ -39,7 +49,7 @@ Pay-as-you-go via a billing-enabled Google Cloud project
 
 **Models**
 
-Four release model families (`Gemini 4 Hydrogen`, `Gemini 4 Neon`, `Gemini 4 Carbon`, `Gemini 3.5 Flash-Lite`, `Gemini Flash-Lite (Latest)`)
+Supported release models (`Gemini 4 Hydrogen`, `Gemini 4 Neon`, `Gemini 4 Carbon`, `Gemini 3.5 Flash-Lite`, `Gemini Flash-Lite (Latest)`)
 
 Full Gemini and Gemma catalog, including long decode
 
@@ -260,7 +270,7 @@ Use a **Gemini API key** from Google AI Studio (or a Vertex AI express-mode key)
 
 -   **Gemini API key** — create one at [aistudio.google.com/apikey](https://aistudio.google.com/apikey).
 -   **Billing-enabled Google Cloud project** — strongly recommended for agent use. Gemini API free-tier quotas are too small for long-running agent sessions because Hermes makes multiple model calls per user turn.
--   **Hermes installed** — no extra Python package is required for the native Gemini provider.
+-   **Hermes installed** with the official `google` plugin (included by default) — no extra Python package is required for the native Gemini provider.
 
 Environment variable names
 
@@ -396,6 +406,12 @@ Gemini 4 Neon
 
 Gemini 4 model with 1M context window, 64K single-request output (long decode up to 1M), and an `xhigh` thinking level. Paid tier only
 
+Gemini Helium
+
+`gemini-helium`
+
+1M context window, `minimal` through `xhigh` thinking levels (default `high`), temporary alias `gemini-4-helium`
+
 Gemini 4 Hydrogen
 
 `gemini-4-hydrogen`
@@ -492,6 +508,8 @@ Per-request cap
 1,048,576 tokens minus the input (long decode)
 
 Gemini 4 Hydrogen and Gemini 4 Neon have a fourth level, `xhigh`: on Hydrogen and Neon, Hermes sends `xhigh` for the `xhigh`, `max` and `ultra` efforts, with the same output budgets as above. Google's default level for Hydrogen and Neon is `high`.
+
+Gemini Helium (`gemini-helium`, temporary alias `gemini-4-helium`) supports five levels: `minimal`, `low`, `medium`, `high` (Google's default), and `xhigh`. Unlike Argon, Carbon, Hydrogen, and Neon (which reject `minimal` and stay at `low`), Hermes maps `none` and `minimal` to `minimal` (with thoughts hidden for `none`) and sends `xhigh` for `xhigh`, `max`, and `ultra`.
 
 Without long decode a single request stops at 65,536 output tokens when streaming (32,768 non-streaming), thinking included. With `xhigh` or `max`, Hermes raises `maxOutputTokens` and, when a request reaches the per-request cap with budget left (`finishReason: CONTINUATION`), resends the same request with Google's `continuationToken` until the model finishes. The hops are joined into one reply.
 
@@ -703,5 +721,3 @@ Upgrade Hermes and rerun `hermes model`. The native Gemini adapter sanitizes too
 -   [AWS Bedrock](/docs/guides/aws-bedrock) — native cloud-provider integration using AWS credentials
 
 [Edit on GitHub](https://github.com/NousResearch/hermes-agent/edit/main/apps/docs/content/en/guides/google-gemini.md)
-
-Last updated on

@@ -41,7 +41,7 @@ hermes chat --provider openrouter  # Force OpenRouter
 hermes chat --toolsets "web,terminal,skills"
 
 # Start with one or more skills preloaded (rendered once into the session's prompt)
-hermes chat -s hermes-agent-dev,github-auth
+hermes chat -s codebase-inspection,github
 
 # Resume previous sessions
 hermes --resume <session_id>  # Resume a specific session by ID (-r)
@@ -323,6 +323,10 @@ Suspend Hermes to background (Unix only). Run `fg` in the shell to resume.
 
 Accept auto-suggestion (ghost text) or autocomplete slash commands. While the agent is working in the `modern` layout, `Tab` on a typed message queues it for the next turn
 
+`Tab` / `→` on an empty prompt
+
+**Accept the suggested next prompt.** After a turn finishes, the empty prompt can show a dim guess at your next message followed by `Tab`. `Tab` or `→` turns it into an editable draft (it is never sent for you; `Enter` on an empty prompt does not send it). Typing hides it, and the first `Esc` hides it until the next turn. The guess is one extra request on the session's own model that reuses the turn's prompt cache. Providers that report no cache reads, models on a local server (llama.cpp, Ollama, vLLM), cron and delegated runs get none. After 20 guesses in a row go unused it guesses only every 10th turn until you take one. On GPT-6 models through the OpenAI Responses API the guess asks for low reasoning effort in the one way that keeps the cache; every other model keeps the turn's effort. Turn it off with `hermes config set display.prompt_suggestions false`
+
 `!<command>`
 
 **Shell mode** — run a shell command yourself without spending a model turn (e.g. `!git status`, `!pytest -x`). See below.
@@ -435,18 +439,18 @@ Copy Text
 ```
 # ~/.hermes/config.yaml
 quick_commands:
-  status:
+  svc:
     type: exec
     command: systemctl status hermes-agent
   gpu:
     type: exec
     command: nvidia-smi --query-gpu=utilization.gpu,memory.used --format=csv,noheader
-  restart:
+  plat:
     type: alias
-    target: /gateway restart
+    target: /platforms list
 ```
 
-Then type `/status`, `/gpu`, or `/restart` in any chat. See the [Configuration guide](/docs/user-guide/configuration#quick-commands) for more examples.
+Then type `/svc`, `/gpu`, or `/plat` in any chat. The CLI runs a built-in command before a quick command of the same name, so give quick commands names that do not match a built-in such as `/status` or `/restart`. See the [Configuration guide](/docs/user-guide/configuration#quick-commands) for more examples.
 
 ## [Preloading Skills at Launch](#preloading-skills-at-launch)Copy Anchor Link
 
@@ -455,8 +459,8 @@ If you already know which skills you want active for the session, pass them at l
 Copy Text
 
 ```
-hermes -s hermes-agent-dev,github-auth
-hermes chat -s github-pr-workflow -s github-auth
+hermes -s codebase-inspection,github
+hermes chat -s github -s codebase-inspection
 ```
 
 Hermes loads each named skill into the session prompt before the first turn. The same flag works in interactive mode and single-query mode.
@@ -471,7 +475,7 @@ Copy Text
 skills:
   auto_load:
     - hermes-agent-dev
-    - github-pr-workflow
+    - github
 ```
 
 Each entry is a skill name. The list is resolved once when a session's system prompt is first built and the rendered bytes are reused for the life of the conversation (model switches, compression), so prompt caching stays intact; config edits take effect in the next session. Missing or disabled skills log a warning and are skipped. `-s` names that overlap the list are loaded once.
@@ -487,7 +491,7 @@ Copy Text
 ```
 /excalidraw sketch the request flow for our API
 /axolotl help me fine-tune Llama 3 on my dataset
-/github-pr-workflow create a PR for the auth refactor
+/github create a PR for the auth refactor
 
 # Just the skill name loads it and lets the agent ask what you need:
 /excalidraw
@@ -852,5 +856,3 @@ hermes chat --verbose
 ```
 
 [Edit on GitHub](https://github.com/NousResearch/hermes-agent/edit/main/apps/docs/content/en/user-guide/cli.mdx)
-
-Last updated on

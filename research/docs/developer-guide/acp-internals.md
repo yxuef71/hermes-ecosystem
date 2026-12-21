@@ -45,7 +45,7 @@ Stdout is reserved for ACP JSON-RPC transport. Human-readable logs go to stderr.
 Responsibilities:
 
 -   initialize / authenticate
--   new/load/resume/fork/list/cancel session methods
+-   new/load/resume/fork/list/cancel/close session methods
 -   prompt execution
 -   session model switching
 -   wiring sync AIAgent callbacks into ACP async notifications
@@ -148,6 +148,13 @@ A turn that ends in a terminal failure (provider refusal, non-retryable error, e
 -   calls `agent.interrupt()` when available
 -   causes the prompt response to return `stop_reason="cancelled"`
 
+### [Closing](#closing)Copy Anchor Link
+
+`session/close` (advertised as `sessionCapabilities.close`) lets the editor close one thread while it keeps running:
+
+-   **Gateway-backed (`GatewayACPAgent`)**: cancels this editor's work in the thread, detaches its subscription, and cleans local state; the gateway releases the editor's MCP servers and ends the session row once its queue is idle (`end_reason: acp_disconnect`). The transcript stays, and a later `session/load` attaches again.
+-   **In-process (`HermesACPAgent`)**: drops the session from memory, interrupts any active turn, waits for active turns or mutating commands to release it, and commits memory providers via `shutdown_memory_provider`.
+
 ### [Forking](#forking)Copy Anchor Link
 
 `fork_session()` deep-copies message history into a new live session, preserving conversation state while giving the fork its own session ID and cwd.
@@ -196,5 +203,3 @@ ACP temporarily installs an approval callback on the terminal tool during prompt
 -   `pyproject.toml` — `[acp]` optional dependency + `hermes-acp` script
 
 [Edit on GitHub](https://github.com/NousResearch/hermes-agent/edit/main/apps/docs/content/en/developer-guide/acp-internals.md)
-
-Last updated on

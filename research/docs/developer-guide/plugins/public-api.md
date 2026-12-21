@@ -254,6 +254,12 @@ whole module
 
 developer-guide / plugins docs
 
+`hermes_secret_port`
+
+whole module
+
+developer-guide / plugins docs
+
 `hermes_state`
 
 `AsyncSessionDB`
@@ -1316,6 +1322,10 @@ plugins/index.md § Read the root Hermes home's config
 
 plugins/index.md § Read the root Hermes home's config
 
-[Edit on GitHub](https://github.com/NousResearch/hermes-agent/edit/main/apps/docs/content/en/developer-guide/plugins/public-api.md)
+`agent.estop`
 
-Last updated on
+`check_paused`
+
+plugins/index.md § Hold new work while Hermes is paused
+
+[Edit on GitHub](https://github.com/NousResearch/hermes-agent/edit/main/apps/docs/content/en/developer-guide/plugins/public-api.md)

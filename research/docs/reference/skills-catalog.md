@@ -64,7 +64,7 @@ Delegate coding to OpenAI Codex CLI (features, PRs).
 
 [`computer-use`](/docs/user-guide/skills/bundled/autonomous-ai-agents/autonomous-ai-agents-computer-use)
 
-Drive the desktop background-first; escalate on signal.
+Drive desktop apps using screenshots and UI controls.
 
 `autonomous-ai-agents/computer-use`
 
@@ -365,5 +365,3 @@ Use when a fetch fails: 403/429, paywall, WAF, bot wall.
 `web/blocked-page-recovery`
 
 [Edit on GitHub](https://github.com/NousResearch/hermes-agent/edit/main/apps/docs/content/en/reference/skills-catalog.md)
-
-Last updated on

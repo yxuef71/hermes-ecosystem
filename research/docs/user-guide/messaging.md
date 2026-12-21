@@ -50,7 +50,7 @@ Telegram
 
 ✅
 
-—
+✅
 
 ✅
 
@@ -102,7 +102,7 @@ Google Chat
 
 ✅
 
-—
+✅
 
 WhatsApp
 
@@ -485,6 +485,22 @@ SimpleX
 —
 
 ✅
+
+—
+
+A2A (agent-to-agent)
+
+—
+
+—
+
+—
+
+—
+
+—
+
+—
 
 —
 
@@ -951,7 +967,7 @@ gateway:
 
 **Backward compat:** if `allow_admin_from` is not set for a scope, the tier split is disabled for that scope and every allowed user has full access. Existing installs keep working with no changes — opt in when you want the distinction.
 
-**Folded forms have their own key.** Allowing a command does not allow these forms of it: `goal-add` (`/goal add`, `/goal remove`, `/goal subgoals`), `model-runtime` (`/model --runtime`), `status-egress` (the egress block of `/status`) and `help-pages` (`/help <page>`). A list that still names the old command (`subgoal`, `codex-runtime`, `egress`, `commands`) grants its new key, and `topup` grants `billing`.
+**Folded forms have their own key.** Allowing a command does not allow these forms of it: `goal-add` (`/goal add`, `/goal remove`, `/goal subgoals`), `model-runtime` (`/model --runtime`), `status-egress` (the egress block of `/status`) and `help-pages` (`/help <page>`). A list that still names the old command (`subgoal`, `codex-runtime`, `egress`, `commands`) grants its new key, and `topup` grants `billing`. `reload-mcp` and `reload-skills` still admit `/reload mcp` and `/reload skills` (one each); `reload` admits both.
 
 **Answering prompts counts as running the command.** Answering a dangerous-command approval is `/approve` or `/deny`, and answering a slash-command confirmation (`/reset`, `/reload mcp`, …) runs that command. So in a gated scope a non-admin cannot answer them any other way either: typing a bare `yes` / `always`, a typed confirm reply, or tapping a native button (Telegram, Discord, Slack, Matrix, Feishu, Teams, WhatsApp Cloud, QQ Bot, relay) gets the same _⛔ /approve is admin-only here_ note and the prompt stays pending for an admin. Adding `approve` (or `deny`, or the confirmed command) to `user_allowed_commands` lets members answer, exactly as it lets them type it. Clarify questions are not commands and are unaffected. A narrowed [`approvals.approvers`](/docs/user-guide/security#who-can-answer-an-approval-in-a-shared-chat-approvalsapprovers) takes precedence over this: then the requester, the listed ids and the admins answer.
 
@@ -1169,7 +1185,9 @@ hermes gateway stop                  # Stop the service
 hermes gateway status                # Check status
 journalctl --user -u hermes-gateway -f  # View logs
 
-# Enable lingering (keeps running after logout)
+# Lingering (keeps the user service running after logout):
+# `hermes gateway install` tries `loginctl enable-linger <user>` without sudo first.
+# Run this manually only if non-root lingering was denied or unavailable:
 sudo loginctl enable-linger $USER
 
 # Or install a boot-time system service that still runs as your user
@@ -1208,8 +1226,8 @@ For a headless VM you never log into, a **user** service with lingering enabled 
 Copy Text
 
 ```
-hermes gateway install          # user service
-sudo loginctl enable-linger $USER   # one-time: start at boot, survive logout
+hermes gateway install              # installs user service and tries non-root `loginctl enable-linger`
+sudo loginctl enable-linger $USER   # only if install reports linger was denied / unavailable
 ```
 
 After that, `hermes update` can restart the gateway without any privileges. If you prefer to keep the system service, either run updates with `sudo hermes update`, or grant the service account passwordless sudo for systemctl, e.g. in `sudo visudo -f /etc/sudoers.d/hermes-gateway`:
@@ -1467,21 +1485,27 @@ Wake-only channel; agent uses Raft CLI for message I/O
 
 A gateway typically runs several adapters at once (Telegram + Discord + Slack, etc.). The sections below cover day-2 operations that span all platforms.
 
-### [`/platform` command](#platform-command)Copy Anchor Link
+### [`/platforms` command](#platforms-command)Copy Anchor Link
 
-Once the gateway is running, use the `/platform` slash command from any connected CLI session or chat to inspect and steer individual adapters without restarting the whole gateway:
+Once the gateway is running, use the `/platforms` slash command from any connected CLI session or chat to inspect and steer individual adapters without restarting the whole gateway:
 
 Copy Text
 
 ```
-/platform list                  # show all adapters and their state
-/platform pause <name>          # stop dispatching new messages to one adapter
-/platform resume <name>         # re-enable a paused adapter
+/platforms list                  # show all adapters and their state
+/platforms pause <name>          # stop dispatching new messages to one adapter
+/platforms resume <name>         # re-enable a paused adapter
 ```
 
-`/platform list` shows whether each adapter is `running`, `paused` (manually), or `paused-by-breaker` (see below). Pausing keeps the adapter loaded and its background loops alive — incoming messages are dropped on the floor, but the connection itself stays open so resume is instant.
+`/platforms list` shows whether each adapter is `running`, `paused` (manually), or `paused-by-breaker` (see below). Pausing keeps the adapter loaded and its background loops alive — incoming messages are dropped on the floor, but the connection itself stays open so resume is instant.
 
 See also the broader status summary command [`/platforms`](/docs/reference/slash-commands#info).
+
+### [A platform still installing its dependencies at startup](#a-platform-still-installing-its-dependencies-at-startup)Copy Anchor Link
+
+When an enabled platform's dependencies are missing at gateway start, its install runs in the background and the other platforms connect without waiting for it. Until the install finishes, `/platforms list` and `hermes status` show that platform as `retrying` (0 attempts). When the install succeeds, the platform connects by itself; when it fails, the platform is flagged as needing attention (the gateway log names the missing requirement), and the install is retried when that profile is rescanned or the gateway restarts. Installs run one at a time. A platform you `/platforms pause` while it installs stays paused after the install; `/platforms resume <name>` starts it.
+
+On a multiplexing gateway, a served profile's platform installs in the background the same way, and its runtime status is recorded under `<profile>:<platform>`. `/platforms list`, `pause` and `resume` act on the gateway's own profile only. To keep a served profile's platform from connecting once its install finishes, set `platforms.<name>.enabled: false` in that profile's `config.yaml`.
 
 ### [Disabling a platform whose credentials are still in `.env`](#disabling-a-platform-whose-credentials-are-still-in-env)Copy Anchor Link
 
@@ -1529,17 +1553,17 @@ Explicit per-platform proxy variables (`DISCORD_PROXY`, `TELEGRAM_PROXY`, `MATRI
 
 Each adapter is wrapped in a circuit breaker. Repeated retryable failures (network blips, rate-limit replies, 5xx upstream responses, websocket disconnects) cause the breaker to trip — the adapter is auto-paused, an operator notification is sent to the home channel of another live platform when one is configured, and a structured log line is emitted.
 
-The breaker does **not** auto-resume — it stays open until you run `/platform resume <name>` manually. This is intentional: if a platform is in a sustained outage, you don't want the gateway thrashing reconnects.
+The breaker does **not** auto-resume — it stays open until you run `/platforms resume <name>` manually. This is intentional: if a platform is in a sustained outage, you don't want the gateway thrashing reconnects.
 
 ### [Where to look when a platform is paused](#where-to-look-when-a-platform-is-paused)Copy Anchor Link
 
 When an adapter is paused, check:
 
 1.  **Gateway log** (`~/.hermes/logs/gateway.log` or the systemd / launchd unit log). Search for the platform name and `circuit breaker`, `paused`, or `disabled`. The trip event includes the failure count and the last error.
-2.  **`/platform list`** output — shows the current state and last reason.
+2.  **`/platforms list`** output — shows the current state and last reason.
 3.  **The provider's status page** (Telegram bot API status, Discord status, etc.). The breaker tripped because the platform was unhealthy; don't try to resume until it's back.
 
-Once upstream is healthy, `/platform resume <name>` clears the breaker and re-arms the adapter.
+Once upstream is healthy, `/platforms resume <name>` clears the breaker and re-arms the adapter.
 
 ### [Restart notifications](#restart-notifications)Copy Anchor Link
 
@@ -1709,5 +1733,3 @@ Defaults to `false`. Only platforms whose adapter implements `delete_message` ho
 -   [Webhooks](/docs/user-guide/messaging/webhooks)
 
 [Edit on GitHub](https://github.com/NousResearch/hermes-agent/edit/main/apps/docs/content/en/user-guide/messaging/index.md)
-
-Last updated on

@@ -156,7 +156,7 @@ moa:
 ```
 
 -   `display` — redacts **user-visible surfaces only**: the labelled reference blocks rendered in the UI and the records written by `save_traces`. The aggregator still receives the raw advisor text, so answer quality is unaffected.
--   `full` — additionally redacts the advisor text injected into the aggregator prompt (and the one-shot `/moa` synthesis input).
+-   `full` — additionally redacts the advisor text injected into the aggregator prompt.
 
 Credential shapes (API-key prefixes, JWTs, private keys, DB connection strings) are masked by Hermes' central secret redactor; the MoA filter adds email and clearly formatted phone-number redaction on top. Patterns are deliberately conservative for code-review-style advice: bare digit runs, line numbers, timestamps, git SHAs, and IP addresses are never touched — only delimited phone formats like `(555) 123-4567` or `555-123-4567` match.
 
@@ -253,5 +253,3 @@ So MoA does not sacrifice prompt caching on either call type. Its only real cost
 -   A preset can be a fallback entry (`fallback_providers: [{provider: moa, model: <preset>}]`). When the primary fails, Hermes activates the preset itself — references and aggregator, with `moa://local` as the virtual endpoint — the same way `/model <preset> --provider moa` does. The entry is skipped when the preset does not resolve or its aggregator has no credentials.
 
 [Edit on GitHub](https://github.com/NousResearch/hermes-agent/edit/main/apps/docs/content/en/user-guide/features/mixture-of-agents.md)
-
-Last updated on
