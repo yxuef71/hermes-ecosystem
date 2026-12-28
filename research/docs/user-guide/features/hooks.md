@@ -155,7 +155,7 @@ User ran `/new` or `/reset`
 
 Context compression completed for a session
 
-`platform`, `session_id`, `old_session_id` (empty when compacted in place), `in_place` (bool — `true` = transcript compacted on the same id, `false` = rotated from `old_session_id`), `compression_count`
+`platform`, `session_id`, `old_session_id` (always empty: compaction keeps the session id), `in_place` (`true`: the transcript was compacted on the same id; `false` only for Codex app-server native compaction, which rewrites the provider thread instead), `compression_count`
 
 `agent:start`
 
@@ -522,7 +522,7 @@ def register(ctx):
 
 ### [Cache-safe system prompt sections](#cache-safe-system-prompt-sections)Copy Anchor Link
 
-Plugins that need durable, always-on guidance can register a bounded system prompt section instead of injecting the same text through `pre_llm_call` on every turn:
+Plugins that need durable, always-on guidance can register a system prompt section instead of injecting the same text through `pre_llm_call` on every turn:
 
 Copy Text
 
@@ -535,7 +535,6 @@ def register(ctx):
         "kanban-advanced.worker-rules",
         board_rules,                       # a string is also accepted
         position="after_memory",
-        max_chars=4000,
     )
 ```
 
@@ -544,7 +543,9 @@ The contract is deliberately narrow:
 -   IDs are global, stable, 1–128 character lowercase identifiers using only letters, numbers, `.`, `_`, and `-`. Duplicate IDs are rejected.
 -   `after_memory` is the only placement anchor. Sections are sorted by ID, rendered after memory/profile context and before session metadata; plugins cannot reorder or replace core prompt content.
 -   A callable receives a read-only mapping with `session_id`, `conversation_id`, `model`, `provider`, `platform`, `profile_name`, `cwd`, `client` and `client_version` (`client`/`client_version`: the name and version the creating client declared on `session.create`, `""` when it sent none; a self-declared label, so never grant anything on it). It runs **once for a new session**. Its rendered bytes are frozen on compression and recovered from the already-persisted full system prompt after a process restart/resume; plugin state is not re-read for an existing session.
--   `max_chars` is capped at 4,000 characters. All plugin sections together, including their audit headings, are capped at 8,000 characters and 32 sections. Empty, non-string, oversized, aggregate-over-budget, or raising sections are skipped with a warning; prompt construction continues.
+-   All plugin sections together share the limit a context file such as `AGENTS.md` gets for the session's context window. Set `plugins.system_prompt_sections_max_chars` to pin it. `max_chars` is optional: a lower limit for this one section.
+-   A section that does not fit is replaced, in its place, by a short note that names the plugin, the size and the file holding the full text, and tells the agent to read it. When the shared limit is reached the largest sections give way first.
+-   Empty, non-string or raising sections are skipped with a warning; prompt construction continues.
 -   Every accepted section is named in the prompt and logged at session start with its plugin, position, and character count.
 
 Use `pre_llm_call` for truly dynamic per-turn context. There is intentionally no plugin environment-hints hook in this contract: changing cwd, branch, or other environment data must not silently mutate a session's cached prompt. Such a hook needs a concrete consumer and the same frozen/resume-safe semantics before it can be added.
@@ -693,6 +694,16 @@ On each failed provider attempt; return ignored.
 
 Error text may contain provider/user data; `request` is intended to be sanitized.
 
+`llm_http_response`
+
+Observer
+
+When the headers of a model HTTP response arrive on an SDK model client, before the SDK reads the body or starts streaming; once per HTTP response, error statuses and SDK retries included. Runs inline on the request's thread or event loop with no callback timeout; return ignored.
+
+`status_code`, `get_header`
+
+Response headers can carry credentials and cookies: read named identifiers, never the credentials. In-process Python plugins only.
+
 `pre_auxiliary_call`
 
 Observer
@@ -827,7 +838,7 @@ Session identifiers only; no message content.
 
 Observer
 
-Once per committed compaction, on every path: automatic and manual compaction in the agent loop (CLI, TUI, Desktop, gateway hygiene, overflow recovery), the gateway's `/compress` (`session.mutate compress`), Codex app-server compactions, micro-compaction and proactive tool-result pruning. Not fired for attempts that changed nothing (aborted, blocked, refused). Timeout-bounded; return ignored.
+Once per committed compaction, on every path: automatic and manual compaction in the agent loop (CLI, TUI, Desktop, gateway hygiene, overflow recovery), the gateway's `/compress` (`session.mutate compress`), Codex app-server compactions and proactive tool-result pruning. Not fired for attempts that changed nothing (aborted, blocked, refused). Timeout-bounded; return ignored.
 
 `session_id`, `old_session_id`, `kind`, `reason`, `before_tokens`, `after_tokens`, `messages_removed`
 
@@ -2286,7 +2297,7 @@ The session the compaction started in when it rotated to a new one; `""` when co
 
 `str`
 
-`"summarize"` (full compaction), `"micro_summarize"`, `"prune_tool_results"` or `"provider_native"` (Codex app-server).
+`"summarize"` (full compaction), `"prune_tool_results"` or `"provider_native"` (Codex app-server).
 
 `reason`
 
@@ -3679,6 +3690,14 @@ Fires after a provider response has been normalized successfully. This is observ
 
 Fires for a failed provider attempt with status/retry timing, an `error` object, and sanitized `request`. This is observer-only. Error messages may still contain provider or user data.
 
+#### [`llm_http_response`](#llm_http_response)Copy Anchor Link
+
+Fires when the headers of a model HTTP response arrive, before the SDK parses the body or starts streaming. It covers the primary OpenAI-compatible and Anthropic clients and the HTTPX-backed auxiliary clients, and fires once per HTTP response, so error statuses and each SDK retry are seen. `status_code` is the HTTP status. `get_header(name)` returns one header value, or `None` when the header is missing, repeated, or longer than 4096 characters; call it only during the callback. No body, URL, client, or header collection is supplied, and a received header does not establish that the body was delivered.
+
+The callback runs inline in the active model-call context, on the thread or event loop that made the request, and `plugins.hook_callback_timeout` does not bound it: keep it synchronous, short, and nonblocking. An `async def` callback is refused at registration. Results are ignored, and an exception does not change the HTTP result. A response that arrives while plugins are reloading is not observed.
+
+This hook is for in-process Python plugins. Shell hooks cannot register it, and a plugin that registers it does not load under `plugins.isolation: host`. Clients that do not use HTTPX (process-backed providers, the Bedrock Converse client) and requests made by tool subprocesses do not emit it.
+
 ### [Auxiliary-call observer hooks](#auxiliary-call-observer-hooks)Copy Anchor Link
 
 #### [`pre_auxiliary_call` / `post_auxiliary_call`](#pre_auxiliary_call--post_auxiliary_call)Copy Anchor Link
@@ -3902,7 +3921,7 @@ Except for `pre_tool_call` exit code 2 described below, malformed JSON, ordinary
 A `pre_tool_call` hook that exits with code **2** blocks the tool call even when its stdout carries no block JSON. The block message is resolved in priority order:
 
 1.  stdout block JSON (`reason` / `message`), when present;
-2.  the first 400 characters of stderr;
+2.  stderr, whole up to 100,000 characters (the same limit as a tool result; a longer reason is cut with a visible marker);
 3.  a generic `"Blocked by shell hook."` default.
 
 So the simplest possible blocking hook is:
@@ -4013,7 +4032,7 @@ What happens
 
 Exit **2**
 
-The session is woken. The text it reads is the hook's **stderr**, or its stdout when stderr is empty (the last 4,000 characters; only that much is kept while the hook runs).
+The session is woken. The text it reads is the hook's **stderr**, or its stdout when stderr is empty (the last 100,000 characters; only that much is kept while the hook runs, and the message says so when earlier output was dropped).
 
 Exit 0
 
@@ -4178,7 +4197,7 @@ Three escape hatches bypass the interactive prompt — any one is sufficient:
 
 Only a foreground `hermes chat` (or `hermes rl`) ever asks. The gateway, cron, `hermes mcp-serve --tools` (the mcp-serve plugin), `hermes acp` and CI never prompt, even when stdin looks like a terminal (a hidden console from a Windows login-item launcher does), so they need one of these three or an allowlist entry. Otherwise a newly-added hook stays un-registered and a warning names the agent's allowlist file it is missing from (`profiles/<name>/shell-hooks-allowlist.json` for a non-default agent). `hermes gateway run --accept-hooks` (like `HERMES_ACCEPT_HOOKS=1` on the gateway) approves the hooks of every agent that gateway serves, including hooks added after it started.
 
-**Script edits are silently trusted.** The allowlist keys on the exact command string, not the script's hash, so editing the script on disk does not invalidate consent. `hermes hooks doctor` flags mtime drift so you can spot edits and decide whether to re-approve.
+**An approval covers the script bytes it saw.** Approving a hook records the SHA-256 of the file it runs beside the command: the script, or the program itself for a command such as `tee -a audit.log` (never a file the command only reads or writes). If the file changes afterwards (a plugin or dotfiles update, a `git pull`, an edit), the hook does not run the new bytes until you approve it again: a foreground `hermes` asks once more, `--accept-hooks` / `HERMES_ACCEPT_HOOKS=1` / `hooks_auto_accept: true` re-approve it automatically, and everywhere else (gateway, cron, Desktop sessions) it is skipped with a warning, or, for a `fail_closed` hook, its tool call is blocked. An approval saved before Hermes recorded hashes keeps working while the script's modification time still matches the one it recorded and is pinned at its next run; one whose script was modified since is treated as changed. `hermes hooks list` and `hermes hooks doctor` show which hooks changed.
 
 #### [Manual allowlisting](#manual-allowlisting)Copy Anchor Link
 
@@ -4219,7 +4238,7 @@ Remove every allowlist entry matching `<command>` (a running gateway stops runni
 
 `hermes hooks doctor`
 
-For every configured hook: check exec bit, allowlist status, mtime drift, JSON output validity, and rough execution time
+For every configured hook: check exec bit, allowlist status, whether the script changed since approval, JSON output validity, and rough execution time
 
 ### [Security](#security)Copy Anchor Link
 

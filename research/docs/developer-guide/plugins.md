@@ -4,7 +4,18 @@
 
 Copy MarkdownOpen in AI
 
-This guide walks through building a complete Hermes plugin from scratch. By the end you'll have a working plugin with multiple tools, lifecycle hooks, shipped data files, and a bundled skill — everything the plugin system supports.
+Legacy native API — use the Python SDK for new plugins
+
+`register(ctx)` and direct `ctx.register_*` registration are **deprecated for new Python plugins**. Start with the [Python SDK guide](/docs/developer-guide/plugins/sdk-guide) (`hermes_sdk`) and the [SDK reference](/docs/developer-guide/plugins/sdk).
+
+-   **Existing native plugins keep loading.** No removal date is scheduled. Under the [deprecation policy](#deprecation-policy), removal requires migration guidance and coverage across at least two minor releases. It also needs at least one full calendar month of notice. To move a plugin, see [Migrate a native plugin](/docs/developer-guide/plugins/sdk-guide#migrate-a-native-plugin).
+-   **Not deprecated:**
+    -   The [Desktop Plugin SDK](/docs/developer-guide/desktop-plugin-sdk) (`@hermes/plugin-sdk`).
+    -   Web dashboard extensions (`dashboard/manifest.json`).
+    -   Config-driven and drop-in surfaces: MCP servers, shell hooks, `HOOK.yaml` gateway hooks and custom TTS/STT commands.
+    -   The narrow capabilities listed under [Outside the current SDK](/docs/developer-guide/plugins/sdk-guide#outside-the-current-sdk).
+
+This page documents the native registration API for existing plugins.
 
 Not sure which guide you need?
 
@@ -16,7 +27,7 @@ Read
 
 Custom tools, hooks, slash commands, skills, or CLI subcommands
 
-**This guide** (the general plugin surface)
+[Python SDK guide](/docs/developer-guide/plugins/sdk-guide). **This guide** covers the legacy `register(ctx)` API for existing plugins
 
 A **native desktop app** extension (panes, pages, status bar, palette, themes)
 
@@ -97,6 +108,10 @@ An **STT backend** (custom whisper / ASR CLI)
 **Additional skill sources** (custom GitHub repos, private skill indexes)
 
 [Skills](/docs/user-guide/features/skills) — `hermes skills tap add <repo>` · [Publishing a tap](/docs/user-guide/features/skills#publishing-a-custom-skill-tap)
+
+A **plugin-served skill catalog** with provider-owned review and installation
+
+[Skill catalog providers](/docs/developer-guide/skill-catalog-provider), experimental `ctx.register_skill_catalog`
 
 A first-class **core** inference provider (not a plugin)
 
@@ -256,7 +271,7 @@ To fix such a plugin, import the name from the module that defines it now, or be
 Session storage sits behind a storage interface: typed contracts in `persistence/` and one entry point, `persistence_assembly`. The `SessionDB` class and the `hermes_state_*` modules are removed. For outside plugins, `hermes_state` and `hermes_state_registry` stay as temporary compatibility modules under the [deprecation policy](#deprecation-policy) above. They forward the names in the table below to the storage interface and hold no SQL or database connection of their own.
 
 -   The first use of a name from either module warns once per process, naming the replacement and the removal release.
--   The modules are supported through v0.24, v0.25 and v0.26 and removed no earlier than v0.27.0.
+-   The modules are supported through v1.0, v1.1 and v1.2 and removed no earlier than v1.3.0.
 -   Names not in the table are not carried: the old class's mixins and the SQLite backend's own helpers have no public replacement, and `hermes plugins validate` reports an import of one.
 
 `hermes_state` name
@@ -441,7 +456,7 @@ the values stored in `sessions.title_source`
 
 `sqlite_support`
 
-They follow the `hermes_state` window: supported through v0.26 and removed no earlier than v0.27.0. A plugin should import from `session_rules.turns` and `sqlite_support` now.
+They follow the `hermes_state` window: supported through v1.2 and removed no earlier than v1.3.0. A plugin should import from `session_rules.turns` and `sqlite_support` now.
 
 #### [Moved modules kept for pinned catalog plugins](#moved-modules-kept-for-pinned-catalog-plugins)Copy Anchor Link
 
@@ -450,6 +465,22 @@ Some internal modules moved to the package that owns their work. Pinned catalog 
 Old module
 
 Module now
+
+`agent.compaction_display`
+
+`agent.compaction.ui.display`
+
+`agent.context_pin`
+
+`agent.compaction.context_accounting`
+
+`agent.conversation_compression_manual`
+
+`agent.compaction.modes.manual`
+
+`agent.image_token_cost`
+
+`agent.compaction.context_accounting`
 
 `tools.ansi_strip`
 
@@ -681,7 +712,7 @@ Module now
 
 `tools.calls`
 
-These modules are internal under both names: neither is on the published plugin API, and a name inside one can change in any release. The old module and name spellings follow the same window: supported through v0.26 and removed no earlier than v0.27.0. No other moved name is carried.
+These modules are internal under both names: neither is on the published plugin API, and a name inside one can change in any release. The old module and name spellings follow the same window: supported through v1.2 and removed no earlier than v1.3.0. No other moved name is carried.
 
 #### [Core PRs that break a pinned catalog plugin](#core-prs-that-break-a-pinned-catalog-plugin)Copy Anchor Link
 
@@ -978,6 +1009,12 @@ list
 
 Dotted paths in Hermes' own config sections that your code reads (e.g. `memory.mem0`). Each path covers itself and everything below it, so `hermes config get/set` recognizes those keys instead of warning "not a recognized config key", but only while the plugin is active (enabled, or the selected `memory.provider`). A path must be at least two segments deep, and paths Hermes already defines are ignored, so a declaration never hides a typo elsewhere in the section. Settings for your plugin alone belong in `config_schema`; use this only for a core section your plugin reads. Portable `plugin.json` packages put it under `extensions."com.nousresearch.hermes".config_keys`.
 
+`legacy_config_key`
+
+str
+
+A top-level `config.yaml` section your plugin's settings used to live in. It must equal the plugin's `name` and cannot be a section Hermes or a bundled plugin owns; anything else makes the manifest invalid. `get_config` falls back to it after `plugins.entries.<id>` and `plugins.<id>`; `set_config` never writes there.
+
 `license`
 
 str
@@ -1239,7 +1276,7 @@ def unit_convert(args: dict, **kwargs) -> str:
 2.  **Return:** Always a JSON string. Success and errors alike.
 3.  **Never raise:** Catch all exceptions, return error JSON instead.
 4.  **Accept `**kwargs`:** Hermes injects context keywords (`task_id`, `session_id`, `conversation_id`, `user_task`, `parent_agent`, ...) and only forwards the ones your signature names, so `def handler(args)` works; `**kwargs` is how you opt into the full, additively growing context. Inside a plugin's [session fork](/docs/developer-guide/plugin-llm-access#forking-the-sessions-own-agent-ctxfork_session) the handler also receives `turn_origin="plugin_fork:<plugin id>"`; live-turn calls carry none.
-5.  **Key per-conversation state on `conversation_id`:** `session_id` names the current transcript segment, and a rotating compression (`compression.in_place: false`) replaces it mid-conversation. `conversation_id` is the id of the conversation's first session and does not change. `/new` and `/branch` start a new conversation. A delegated subagent's calls carry its own `session_id` and its delegator's `conversation_id`. Both are empty when the call has no session (for example, a tool call from inside an `execute_code` script).
+5.  **Key per-conversation state on `conversation_id`:** `session_id` names the current transcript segment; compaction keeps it, but sessions stored before compaction became in-place-only may be a chain of rotated segments. `conversation_id` is the id of the conversation's first session and does not change. `/new` and `/branch` start a new conversation. A delegated subagent's calls carry its own `session_id` and its delegator's `conversation_id`. Both are empty when the call has no session (for example, a tool call from inside an `execute_code` script).
 
 ## [Step 5: Write the registration](#step-5-write-the-registration)Copy Anchor Link
 
@@ -1658,13 +1695,17 @@ skill_view("my-workflow")              # → built-in version (unchanged)
 **Key properties:**
 
 -   Plugin skills are **read-only** — they don't enter `~/.hermes/skills/` and can't be edited via `skill_manage`.
--   Plugin skills are **not** listed in the system prompt's `<available_skills>` index — they're opt-in explicit loads.
+-   Plugin skills are listed by `skills_list` and in the system prompt's `<available_skills>` index while the plugin is enabled. The `platforms`, `environments` and `requires_apps` fields in a `SKILL.md` hide it there when they don't match. A skill hidden by `environments` or `requires_apps` still loads with an explicit `skill_view`. The [conditions under `metadata.hermes`](/docs/developer-guide/creating-skills#conditional-skill-activation), such as `requires_tools`, hide a skill from the system prompt only. Hermes reads these fields, and the `description` if you don't pass one, when the plugin loads.
 -   Bare skill names are unaffected — the namespace prevents collisions with built-in skills.
 -   When the agent loads a plugin skill, a bundle context banner is prepended listing sibling skills from the same plugin.
 
 Legacy pattern
 
 The old `shutil.copy2` pattern (copying a skill into `~/.hermes/skills/`) still works but creates name collision risk with built-in skills. Prefer `ctx.register_skill()` for new plugins.
+
+### [Serve a skill catalog (experimental)](#serve-a-skill-catalog-experimental)Copy Anchor Link
+
+For valid JSON, requests with a provider identifier and requests to the review or confirm endpoints return HTTP 413 when the body exceeds 256 KiB, even if no provider is registered. Ordinary Hub identifiers keep the stock request handling and size limits.
 
 ### [Read the skill catalog](#read-the-skill-catalog)Copy Anchor Link
 
@@ -2172,6 +2213,14 @@ correlation fields plus `status_code: int | None, retry_count: int | None, max_r
 
 ignored
 
+`llm_http_response`
+
+Model HTTP response headers arrive, before SDK parsing or body consumption
+
+`status_code: int, get_header: Callable[[str], str | None]`
+
+ignored
+
 `pre_auxiliary_call`
 
 Before each provider attempt of an auxiliary LLM call (titling, compression, MoA, vision, approval, ...); not a `pre_api_request`
@@ -2292,6 +2341,8 @@ The kanban lifecycle hooks fire **after** the board DB change commits, so a call
 
 The **API request hooks** are observers for the raw provider request, one level below the per-turn `pre_llm_call` / `post_llm_call` pair: a single turn that calls tools makes several API requests, and these hooks fire around each one. They exist for observability plugins (tracing, cost accounting, latency dashboards). The `request` and `response` kwargs are sanitized, size-capped JSON views of the provider payload (sensitive keys redacted, long strings truncated, SDK objects normalized), and `usage` is a plain token-summary dict. Every payload carries the correlation fields `turn_id`, `api_request_id`, `task_id`, `session_id`, and `api_call_count`, so a plugin can stitch requests, tool calls, and turns together. `api_request_error` fires when a provider call raises and adds `status_code`, `retry_count` / `max_retries`, `retryable`, `reason`, and an `error` dict with `type` and `message`.
 
+`llm_http_response` is an in-process Python observer for primary OpenAI-compatible and Anthropic clients and HTTPX-backed auxiliary clients. Register it with `ctx.register_hook`; shell hooks and `plugins.isolation: host` are not supported. It runs in the active model-call context, including error responses and each HTTP retry, before streaming starts. Call `get_header(name)` only during the callback; it returns a single value or `None` for missing, repeated or oversized values (header names up to 128 ASCII characters, values up to 4096 characters). No header collection, body, URL or client is supplied. Callbacks must be synchronous, short and nonblocking; results are ignored and exceptions do not change the HTTP result. Capture selected identifiers, not credentials. A response receipt does not establish successful body delivery. Non-HTTP clients and arbitrary tool subprocess requests do not emit this hook.
+
 ### [Where each hook fires](#hook-fire-sites)Copy Anchor Link
 
 Every name in `hermes_cli.plugins.VALID_HOOKS` has at least one core fire site. This table names the function that fires each one, so you can read the exact call and payload. Paths are relative to the repository root. When you add a hook, add its row here in the same change.
@@ -2359,6 +2410,10 @@ Fired by
 `api_request_error`
 
 `agent/api_request_hooks.py` `ApiRequestHooksMixin._invoke_api_request_error_hook`
+
+`llm_http_response`
+
+`agent/served_model.py` `_notify_response` / `_anotify_response`
 
 `pre_auxiliary_call` / `post_auxiliary_call`
 
@@ -2478,7 +2533,7 @@ Fired by
 
 `post_compaction`
 
-`agent/compaction_events.py` `fire_post_compaction`
+`agent/compaction/ui/display.py` `fire_post_compaction`
 
 `post_curator_run`
 
@@ -2520,7 +2575,7 @@ A block applies only when a callback returns it. A callback that raises, or runs
 
 #### [Oversized-context spill](#oversized-context-spill)Copy Anchor Link
 
-Per-hook context is capped at `10,000` characters by default. Anything above the cap is written to `$HERMES_HOME/hook_outputs/<session_id>/<uuid>.txt` and replaced with a head/tail preview plus the saved path. The model can read the full content via `read_file` or `terminal` if it genuinely needs it. This keeps a runaway plugin from inflating every subsequent turn's prompt and blowing out the prompt cache prefix. Tune in `config.yaml`:
+Hook context reaches the model whole up to the size of one tool result: `100,000` characters, less on models with a small context window. Anything above that is written to `$HERMES_HOME/cache/spillover/<uuid>.txt` and replaced with a head/tail preview plus the saved path, which the model can open with `read_file`. The file is kept for as long as a message names it. Hook context is resent on every later turn, so keep it short, or set a lower `max_chars`. Tune in `config.yaml`:
 
 Copy Text
 
@@ -2528,10 +2583,10 @@ Copy Text
 hooks:
   output_spill:
     enabled: true          # default: true
-    max_chars: 10000       # default; set higher to opt out of spilling
+    max_chars: 10000       # default: the tool-result limit (100000, less on small windows)
     preview_head: 500      # chars shown at the top of the preview
     preview_tail: 500      # chars shown at the bottom of the preview
-    # directory: null      # default: $HERMES_HOME/hook_outputs
+    # directory: null      # default: $HERMES_HOME/cache/spillover; your own directory is never cleaned up
 ```
 
 #### [How injection works](#how-injection-works)Copy Anchor Link
@@ -3568,7 +3623,7 @@ Details
 
 `ctx.register_system_prompt_section(id, content, *, position="after_memory", max_chars=...)`
 
-Adds bounded text (or a callable rendering it) to each new session's system prompt, frozen for the session so the prompt cache stays valid
+Adds text (or a callable rendering it) to each new session's system prompt, frozen for the session so the prompt cache stays valid
 
 [Cache-safe system prompt sections](/docs/user-guide/features/hooks#cache-safe-system-prompt-sections)
 

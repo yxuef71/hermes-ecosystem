@@ -217,7 +217,7 @@ Save it. The app watches `desktop-plugins/`, loads the file within a few seconds
 
 No JSX, no build
 
-The disk file is loaded **uncompiled**, so JSX syntax will not parse. Write UI with `jsx()` / `jsxs()` calls from `react/jsx-runtime` (or `React.createElement`). The only importable specifiers are `@hermes/plugin-sdk`, `react`, and `react/jsx-runtime` — everything else fails to resolve, on purpose.
+The disk file is loaded **uncompiled**, so JSX syntax will not parse. Write UI with `jsx()` / `jsxs()` calls from `react/jsx-runtime` (or `React.createElement`). Runtime plugins can import `@hermes/plugin-sdk`, `@hermes/plugin-sdk/status`, `react`, `react/jsx-runtime`, and `react/jsx-dev-runtime`. Other imports are rejected. For a single status chip, use `import { defineStatus } from '@hermes/plugin-sdk/status'` and `export default defineStatus({ id: 'sync', label: 'Connected' })`.
 
 ## [The plugin contract](#the-plugin-contract)Copy Anchor Link
 
@@ -1211,7 +1211,7 @@ What it is
 
 `file`
 
-`{ path, name, kind, mime, resolveUrl() }`. `path` is the path on the **backend's** machine exactly as the `MEDIA:` line wrote it; never open it yourself. `resolveUrl()` returns a URL this window can load with a local or a remote backend: a range-streaming route for audio and video, a data URL for anything else (capped by the host's file reader), read from the backend that owns the chat. A large file (a 3D model) is better served by your own `plugin_api.py` route, called with `ctx.rest` and the `path`.
+`{ path, name, kind, mime, resolveUrl(), showInFolder }`. `path` is the path on the **backend's** machine exactly as the `MEDIA:` line wrote it; never open it yourself. `resolveUrl()` returns a URL this window can load with a local or a remote backend: a range-streaming route for audio and video, a data URL for anything else (capped by the host's file reader), read from the backend that owns the chat. A large file (a 3D model) is better served by your own `plugin_api.py` route, called with `ctx.rest` and the `path`. `showInFolder` opens Explorer or Finder on the file; it is `null` when the file is not on this computer (always in the Webapp), so draw your button only when it is set.
 
 `toolName`, `toolCallId`
 
@@ -2047,7 +2047,7 @@ Two enable switches still apply, on purpose, and both default to **off**: the de
 
 note
 
-The copy is local to the machine the desktop app runs on. Against a remote backend, the remote box's `~/.hermes/plugins` is not reachable as a filesystem — only locally installed packages contribute a desktop half this way. For a remote backend the install dialog clones the desktop half separately into `desktop-plugins/`, the same as a desktop-only repo. A package whose agent half was installed on the remote host without that clone shows its Desktop half as **unavailable (remote backend)** on the Plugins page — not as a pending copy — and the tooltip points at **Install from Git** with the Desktop target checked.
+The copy is local to the machine the desktop app runs on. Against a remote backend, the remote box's `~/.hermes/plugins` is not reachable as a filesystem — only locally installed packages contribute a desktop half this way. For a remote backend the install dialog clones the desktop half separately into `desktop-plugins/`, the same as a desktop-only repo. A package whose agent half was installed on the remote host without that clone shows its Desktop half as **unavailable (remote backend)** on the Plugins page — not as a pending copy — and the tooltip points at **Install from Git** with the Desktop target checked. Once cloned, that half follows the agent it was installed for: when the plugin is updated on the other machine, the app moves its copy to the same commit on connect, hourly, or right after an update made in the app.
 
 ### [Distributing with an install link](#install-link)Copy Anchor Link
 

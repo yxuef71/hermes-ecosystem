@@ -103,7 +103,6 @@ The working directory is Relay scope input, so it is visible to every enabled Re
 When the Relay runtime is live, Hermes emits one Relay mark with `data_schema: {"name": "hermes.compaction", "version": "1"}` for each of these sources:
 
 -   each `compress_context` attempt that returns, including blocked, Codex-routed and aborted ones;
--   each micro-compaction pass;
 -   each committed proactive tool-result prune;
 -   each Codex app-server thread compaction that Codex ran on its own and Hermes observed.
 
@@ -129,7 +128,7 @@ None
 
 A commit whose session split failed after it had already stored the compacted history is still `committed` (the model sees the compacted history next), with `failure_class: session_split_failed` and `split_status: failed_not_indexed`.
 
-The mark is parented to the live `hermes.turn` of the same session, or to the `hermes.session` scope when compaction runs outside a turn (gateway hygiene). With `compression.in_place: false`, a rotating commit moves the agent to a child session that has no Relay scope until a later Relay-managed LLM call or the next turn opens one. While it has none, a compaction in the child (a second preflight pass, or the micro-compaction pass that runs before the turn ends) is parented to the live `hermes.turn` the agent started in, and `data.session_id` still names the child. No mark is emitted from a turn Relay does not instrument (a second concurrent turn on the same session) or from a persistence-detached fork such as background review: their compaction rewrites only their own transcript.
+The mark is parented to the live `hermes.turn` of the same session, or to the `hermes.session` scope when compaction runs outside a turn (gateway hygiene). Compaction always commits in place, so the agent keeps its session id and its Relay scope across the boundary. No mark is emitted from a turn Relay does not instrument (a second concurrent turn on the same session) or from a persistence-detached fork such as background review: their compaction rewrites only their own transcript.
 
 `data` is flat so OpenTelemetry flattens every field into `nemo_relay.mark.data.<key>`. Every v1 key is present on every mark; a value that does not apply is `null`. Categorical fields come from these closed sets, except the two summarizer identifiers:
 
@@ -139,7 +138,7 @@ v1 values
 
 `kind`
 
-`summarize`, `micro_summarize`, `prune_tool_results`, `provider_native`
+`summarize`, `prune_tool_results`, `provider_native`
 
 `scope`
 
@@ -167,7 +166,7 @@ v1 values
 
 `split_status`
 
-`not_applicable`, `in_place_committed`, `rotated_committed`, `failed_not_indexed`, `aborted`, or `null`
+`not_applicable`, `in_place_committed`, `rotated_committed` (retired: no longer emitted), `failed_not_indexed`, `aborted`, or `null`
 
 `token_count_method`
 
@@ -179,9 +178,9 @@ v1 values
 
 `summarizer_provider`, `summarizer_model`
 
-Free-form, not a closed set: the provider and model identifiers Hermes resolved for the summary call, or `null` when the attempt recorded none. A micro-compaction mark carries only `summarizer_model`, the configured summary model
+Free-form, not a closed set: the provider and model identifiers Hermes resolved for the summary call, or `null` when the attempt recorded none.
 
-A value outside a closed set reads `other`. `failure_class` uses the `hermes.compression.count` classes plus the attempt-only classes (guard exits such as `blocked:cooldown`, Codex route exits such as `codex_auto_native`, the lease exits `session_ownership_lost`, `session_ownership_unreadable` and `cooldown_state_unreadable`, `empty_transcript` (a context engine returned no messages), `summary_model_benched`, and the micro-compaction outcomes), `none` when there is no class, and `other` for anything else. An automatic caller that passes no trigger label reads `trigger: unknown` with `trigger_class: auto`; a record with no trigger at all reads `unknown` for both. `in_place` and `session_rotated` are set only when `split_status` is `in_place_committed` or `rotated_committed`; `cache_break` is `null` for `scope: provider`.
+A value outside a closed set reads `other`. `failure_class` uses the `hermes.compression.count` classes plus the attempt-only classes (guard exits such as `blocked:cooldown`, Codex route exits such as `codex_auto_native`, the lease exits `session_ownership_lost`, `session_ownership_unreadable` and `cooldown_state_unreadable`, `empty_transcript` (a context engine returned no messages), and `summary_model_benched`), `none` when there is no class, and `other` for anything else. An automatic caller that passes no trigger label reads `trigger: unknown` with `trigger_class: auto`; a record with no trigger at all reads `unknown` for both. `in_place` and `session_rotated` are set only when `split_status` is `in_place_committed` (`session_rotated` is then always `false`); `cache_break` is `null` for `scope: provider`.
 
 Numeric fields carry the effect (`tokens_before`, `tokens_after`, `tokens_reclaimed`, `messages_before`, `messages_after`, `items_dropped`) and timings (`duration_ms`, `summary_generation_ms`, `aux_call_duration_ms`, `queue_wait_ms`, `commit_ms`). Token counts are rough message-only estimates (`token_count_method: estimate_rough`). The payload never contains message text, summary text, the focus topic (only `has_focus_topic`), error text or file paths. `attempt_id` and `session_id` are for correlation; do not use them as metric labels.
 
@@ -289,6 +288,17 @@ The snapshot also carries six version-lag, channel and hardware fields, all read
 -   `compression_prepare_ahead` (`on`/`off`): whether the agent's config turns on `compression.prepare_ahead` (prepared compaction), read with the same truthiness the agent uses (absent reads `on`, the default; false reads `off`), from the agent's own `config.yaml` like the other snapshot fields (a managed-scope overlay is not read). Snapshots counted before this field existed carry no value for it and still package.
 -   Group chats, four size buckets (`0` … `gte_251`): `group_chat_count_bucket` (group chats that exist, not disbanded), `group_chat_active_7d_count_bucket` (those with a message posted in the last 7 days, by a person or a scheduled post; bot replies alone do not count), `group_chat_created_7d_count_bucket` (those created in the last 7 days) and `group_chat_peer_count_bucket` (those with a member served by another gateway). Each agent's snapshot counts the group chats its gateway hosts (in its `state.db`); the root agent's also counts a standalone `hermes serve` backend's (in the root `shared-state.db`) that its gateway has not taken over, so each group chat is counted once. The stores are only read and never created: no store reads `0`, and a store that cannot be read leaves the four fields out rather than reporting a false zero. This read adds no `-wal`/`-shm` files to a store no process has open; a store copied with its `-wal` but not its `-shm` gains the `-shm` SQLite needs to read that `-wal`. A group chat created and disbanded inside the window is not counted as created. Room ids, names, members, link targets and message text are never read into the event.
 -   `hosting` (`self_hosted`, `nous_cloud`): who hosts the install. It reads `nous_cloud` only when the `HERMES_HOSTING` environment variable says so (Hermes Cloud sets it on the agents it runs); anything else, or nothing, reads `self_hosted`, and the variable's raw value is never recorded. It carries no account, agent or machine identifier.
+-   `experiment_routine_offer` (`on`, `off`, `none`): which half of a feature test this install is in, see [Feature tests](#feature-tests). Snapshots counted before this field existed carry no value for it.
+
+### [Feature tests](#feature-tests)Copy Anchor Link
+
+Some new features are first given to a random half of new installs, so the two halves can be compared. The only test so far is `routine_offer`: offering to repeat a finished task on a schedule.
+
+-   **Who is in a test:** machines that share metrics and whose first session, in any profile, was less than a day before. Everyone else, including anyone who answered "No thanks", is outside the test. For `routine_offer` they do not get the offer until the result is known.
+-   **Before you answer the metrics question**, nothing is drawn or written, and a machine in its first day does not get the feature.
+-   **The draw** is a random 50/50 choice made on your machine with no network request. It is not derived from `install_id` or anything else. The word `on` or `off` is kept in `experiments.json` in the root Hermes home, shared by every agent on the machine, and stays the same across restarts and updates. Turning sharing off later does not change it. It ends when the test is removed from Hermes. An unreadable file means "not in the test".
+-   **What is sent:** `on`, `off` or `none` on the daily snapshot. No new identifier, and no time of the draw. Like any row of a package, it can be read together with that package's `install_id` (Appendix A.2).
+-   `hermes.routine_offer.count` (event `shown`/`accepted`/`declined`, surface) counts the offers themselves. The task, the job and its schedule are never included.
 
 ### [Decision-data metrics](#decision-data-metrics)Copy Anchor Link
 
@@ -716,6 +726,10 @@ The check-in on a newcomer's new chat after two chats in which a task finished (
 
 The developer-view offer in a chat whose answer held a long code block: `offered`, `previewed` (its preview row hovered or focused), `accepted` (turned on), or `declined` (Not now).
 
+`ia.chat_plugin_card.*`
+
+The host's in-chat catalog card for plugins (HADESK-1188): `offered` for a plugin in a session, `install_clicked` (Install, Advanced › Install, or Try again), or `declined` (Not now / Skip remaining). Each counter is taken at most once per session, so a remount, a second plugin row or a retry does not inflate it; cards that only hold skills do not count. Never the plugin's name or the session ID.
+
 `ia.alias_search.*`
 
 A command-palette query that is exactly one of the classic words (`sessions`, `profiles`, `artifacts`, `cron` including "cron jobs", `gateways`), once per palette opening. The code names the word's family; the query itself is never recorded.
@@ -1017,7 +1031,7 @@ $HERMES_HOME/telemetry/shared_metrics/metrics.sqlite3
 $HERMES_HOME/telemetry/shared_metrics/outbox/*.json
 ```
 
-The database keeps transactional aggregate and package-outbox state. Package files are immutable delta documents that conform to a closed JSON schema and are written with atomic replacement as compact JSON (`jq .` pretty-prints one). Once the ingest has accepted or refused a package, the database keeps only its send state and drops its copy of the body; the file is the local history copy. Each package records the Hermes version, OS family, architecture, and install method as bounded client resources. Termux reports its OS family as `android` (its Python reports Linux). Unrecognized platform or installation values are exported as `unknown`; raw platform strings, hostnames, and paths are never included. Fully packaged aggregate rows and successfully exported package rows and files are retained locally for 30 days. Pending package rows and counters with unexported deltas are never pruned. Package schemas v1, v2 and v3 remain unchanged for existing outbox files. New packages use v4, which adds `failure_class` to `hermes.compression.count` and `hermes.memory.op.count` and still accepts their v3 field sets (and, extended in place with additive values only, also after v4 shipped in a stable release, `failure_class` on `hermes.extension.install.count` / `hermes.update.run` plus `registry` on the former, still accepting their earlier v4 field sets; `hermes.prepared_compaction.count` and the snapshot's optional `compression_prepare_ahead`, `group_chat_*` counts and `hosting` arrived the same way), as v3 accepted the v2 field sets of `hermes.model_route.count`, `hermes.tool_call.count` and the task counters, so counters recorded before an upgrade drain safely. Vocabularies derived from in-repo registries (tool names, platforms, memory providers, error classes) are bounded by pattern in the JSON schema; the authoritative allowlist is `shared_metrics_contract.py`. Values Hermes no longer emits stay accepted as legacy values so counters recorded by an older version still drain: the removed built-in browser tools (`browser_navigate`, `browser_snapshot`, `browser_click`, `browser_type`, `browser_scroll`, `browser_back`, `browser_press`, `browser_console`, `browser_get_images`, `browser_vision`) remain valid tool names, and `camofox` remains a valid browser backend label. Camofox now ships as the `camofox` catalog plugin, so its tools report `plugin`. The same holds for the five `browser_vault_*` tools that became one `browser_vault` tool, and for the `spotify` toolset and its `spotify_*` tools, which now ship as the `spotify` catalog plugin and report `plugin` / `custom`. A value a stable release shipped never leaves the contract.
+The database keeps transactional aggregate and package-outbox state. Package files are immutable delta documents that conform to a closed JSON schema and are written with atomic replacement as compact JSON (`jq .` pretty-prints one). Once the ingest has accepted or refused a package, the database keeps only its send state and drops its copy of the body; the file is the local history copy. Each package records the Hermes version, OS family, architecture, and install method as bounded client resources. Termux reports its OS family as `android` (its Python reports Linux). Unrecognized platform or installation values are exported as `unknown`; raw platform strings, hostnames, and paths are never included. Fully packaged aggregate rows and successfully exported package rows and files are retained locally for 30 days. Pending package rows and counters with unexported deltas are never pruned. Package schemas v1, v2 and v3 remain unchanged for existing outbox files. New packages use v4, which adds `failure_class` to `hermes.compression.count` and `hermes.memory.op.count` and still accepts their v3 field sets (and, extended in place with additive values only, also after v4 shipped in a stable release, `failure_class` on `hermes.extension.install.count` / `hermes.update.run` plus `registry` on the former, still accepting their earlier v4 field sets; `hermes.prepared_compaction.count` and the snapshot's optional `compression_prepare_ahead`, `group_chat_*` counts, `hosting` and `experiment_routine_offer`, and `hermes.routine_offer.count`, arrived the same way), as v3 accepted the v2 field sets of `hermes.model_route.count`, `hermes.tool_call.count` and the task counters, so counters recorded before an upgrade drain safely. Vocabularies derived from in-repo registries (tool names, platforms, memory providers, error classes) are bounded by pattern in the JSON schema; the authoritative allowlist is `shared_metrics_contract.py`. Values Hermes no longer emits stay accepted as legacy values so counters recorded by an older version still drain: the removed built-in browser tools (`browser_navigate`, `browser_snapshot`, `browser_click`, `browser_type`, `browser_scroll`, `browser_back`, `browser_press`, `browser_console`, `browser_get_images`, `browser_vision`) remain valid tool names, and `camofox` remains a valid browser backend label. Camofox now ships as the `camofox` catalog plugin, so its tools report `plugin`. The same holds for the five `browser_vault_*` tools that became one `browser_vault` tool, and for the `spotify` toolset and its `spotify_*` tools, which now ship as the `spotify` catalog plugin and report `plugin` / `custom`. A value a stable release shipped never leaves the contract.
 
 Each package contains an `install_id` generated as a random UUID. Despite the schema field name, its current scope is one `HERMES_HOME`, so it is more precisely a persistent pseudonymous agent identifier. It is not derived from hardware, account, host, path, or credential data. It remains stable across packages from that agent and can therefore link those local packages. Deleting `$HERMES_HOME/telemetry/shared_metrics` resets the identifier together with all aggregates and package files.
 
@@ -1240,5 +1254,11 @@ An older latch file still settles its step without a second row, and is deleted 
 `hermes.desktop.layout` reports the last layout of an active day, not a history of changes. Counting only changes would miss people who keep the defaults. An open but untouched window contributes nothing. The existing `shared_metrics.desktop_connections` report carries the finished UTC day’s snapshot, so switching agents or machines does not add another count. It shares that report's consent checks, withdrawal handling and retry rules. Older clients may report connections without a layout; absence does not mean defaults.
 
 Only the four fields listed for `hermes.desktop.layout` and their fixed sets of values are allowed on this counter. It adds no raw settings, interaction timestamps, identifiers or other setting values. For each layout share, divide by layout reports for the same day and shell, not by all connection reports or all active agents. Two apps reporting through the same agent on the same day can count only once, so these are reporting app-days, not distinct people.
+
+### [A.12 Feature test groups](#a12-feature-test-groups)Copy Anchor Link
+
+The group is one of three words on a row that was already sent, so it adds no package, request or identifier. It does change one thing: sharing can now affect which features a new install gets in its first weeks. The consent copy says so on the terminal and in Desktop. Installs that agreed under the earlier copy are normally over a day old when they receive this version, so they are never drawn and report `none`. The exception is an install that agreed and updated within its first day.
+
+The names of tests are a closed list in `shared_metrics_experiments.py`, matched by the package schema, so a new test cannot send anything without a schema change and its privacy review.
 
 [Edit on GitHub](https://github.com/NousResearch/hermes-agent/edit/main/apps/docs/content/en/developer-guide/relay-shared-metrics.md)

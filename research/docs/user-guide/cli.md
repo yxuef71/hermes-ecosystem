@@ -331,6 +331,8 @@ Accept auto-suggestion (ghost text) or autocomplete slash commands. While the ag
 
 **Shell mode** — run a shell command yourself without spending a model turn (e.g. `!git status`, `!pytest -x`). See below.
 
+**Typing before the prompt is ready.** You can type your first message as soon as you have launched `hermes chat`. One line followed by a single Enter is sent once the prompt is up. Anything Hermes cannot be sure you finished waits in the input box for your own Enter: several lines, a line you corrected or were still typing while the CLI started, a `!` shell command, text typed around a startup question or with `-q`, and lines longer than about 1,000 characters (the terminal can cut those).
+
 **Multiline paste preview.** When you paste a multi-line block, the CLI echoes a compact single-line preview (`[pasted: 47 lines, 1,842 chars — press Enter to send]`) instead of dumping the whole payload into the scrollback. The full content is still what gets sent; this is just display polish.
 
 ### [`!` Shell Mode](#-shell-mode)Copy Anchor Link
@@ -552,7 +554,7 @@ display:
 
 info
 
-Pasting multi-line text is supported — use any of the newline keys above, or simply paste content directly.
+Pasting multi-line text is supported — use any of the newline keys above, or simply paste content directly. A paste stays as ordinary text you can edit until it reaches 50 lines or 10,000 characters; a larger one is saved to a file and shown as a placeholder, and its full text is still sent. A paste that Enter would run as a command (it starts with `/` or `!`, or in the TUI contains `{!…}`) becomes a placeholder from 5 lines or 2,000 characters. Change the limits with [`paste_collapse_threshold` and `paste_collapse_char_threshold`](/docs/reference/advanced-settings).
 
 In terminals using the Kitty keyboard protocol, `Alt+Enter` on the numeric keypad also inserts a newline, including next to a collapsed paste. Modified keypad navigation keys follow their non-keypad equivalents.
 
